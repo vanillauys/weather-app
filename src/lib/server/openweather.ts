@@ -39,8 +39,23 @@ export async function getWeatherReport(location: StationLocation): Promise<Weath
 	}
 }
 
+// A query is either a place name ("Cape Town,ZA") or a coordinate pair
+// ("-34.05,22.32"). Small places are often absent from the OpenWeather
+// city database, so coordinates are the reliable form for them.
+const COORDINATE_QUERY = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
+
+function placeParams(query: string): Record<string, string> {
+	const match = COORDINATE_QUERY.exec(query);
+	if (match) return { lat: match[1], lon: match[2] };
+	return { q: query };
+}
+
 async function fetchReport(location: StationLocation, apiKey: string): Promise<WeatherReport> {
-	const query = new URLSearchParams({ q: location.query, units: 'metric', appid: apiKey });
+	const query = new URLSearchParams({
+		...placeParams(location.query),
+		units: 'metric',
+		appid: apiKey
+	});
 	const [current, forecast] = await Promise.all([
 		request<OwCurrentResponse>(`${BASE_URL}/weather?${query}`, location),
 		request<OwForecastResponse>(`${BASE_URL}/forecast?${query}&cnt=9`, location)
