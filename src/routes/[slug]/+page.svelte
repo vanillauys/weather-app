@@ -8,6 +8,10 @@
 
 	const report = $derived(data.report);
 	const palette = $derived(paletteFor(report.current.kind, report.current.isDay));
+
+	// The measured height of the readout dock. The scene raises the
+	// artwork above it and paints a solid ground band behind it.
+	let dockHeight = $state(0);
 </script>
 
 <svelte:head>
@@ -18,7 +22,7 @@
 
 {#key report.location.slug}
 	<main class="relative min-h-svh overflow-hidden">
-		<WeatherScene {report} {palette} />
-		<WeatherReadout {report} {palette} />
+		<WeatherScene {report} {palette} {dockHeight} />
+		<WeatherReadout {report} {palette} bind:dockHeight />
 	</main>
 {/key}

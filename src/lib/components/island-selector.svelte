@@ -96,7 +96,8 @@
 		position: relative;
 		z-index: 1;
 		white-space: nowrap;
-		padding: 0.42rem 0.95rem;
+		/* At least 40px tall: a comfortable touch target inside the pill. */
+		padding: 0.55rem 0.95rem;
 		border-radius: 999px;
 		font-family: var(--font-mono);
 		font-size: 0.78rem;

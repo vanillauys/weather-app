@@ -39,6 +39,14 @@
 		width: clamp(90px, 13vw, 170px);
 		aspect-ratio: 1;
 	}
+	@media (max-width: 720px) {
+		.celestial {
+			/* A smaller body, clear of the title block. */
+			top: 9%;
+			right: 4%;
+			width: clamp(64px, 17vw, 110px);
+		}
+	}
 	.celestial::before {
 		content: '';
 		position: absolute;

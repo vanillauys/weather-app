@@ -33,6 +33,11 @@ export function fmtDay(epochMs: number, offsetSeconds: number): string {
 	return `${DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
 }
 
+/** "Thu" for a daily forecast entry anchored at noon UTC. */
+export function fmtWeekday(epochMs: number): string {
+	return DAYS[new Date(epochMs).getUTCDay()];
+}
+
 /** "UTC+2" or "UTC+5:30". */
 export function fmtOffset(offsetSeconds: number): string {
 	const sign = offsetSeconds < 0 ? '-' : '+';

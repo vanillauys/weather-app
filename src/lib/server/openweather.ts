@@ -2,6 +2,7 @@ import { env } from '$env/dynamic/private';
 import { error } from '@sveltejs/kit';
 import type {
 	CurrentWeather,
+	DailyForecast,
 	ForecastStep,
 	StationLocation,
 	WeatherKind,
@@ -9,6 +10,7 @@ import type {
 } from '$lib/entities/weather';
 
 const BASE_URL = 'https://api.openweathermap.org/data/2.5';
+const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 const CACHE_TTL_MS = 5 * 60_000;
 
 interface CacheEntry {
@@ -61,13 +63,49 @@ async function fetchReport(location: StationLocation, apiKey: string): Promise<W
 		request<OwForecastResponse>(`${BASE_URL}/forecast?${query}&cnt=9`, location)
 	]);
 
+	// OpenWeather resolved the place, so its coordinates feed Open-Meteo.
+	const daily = await fetchDaily(current.coord?.lat, current.coord?.lon);
+
 	return {
 		location: { ...location },
 		fetchedAtEpochMs: Date.now(),
 		timezoneOffsetSeconds: current.timezone ?? 0,
 		current: toCurrent(current),
-		forecast: (forecast.list ?? []).map(toStep)
+		forecast: (forecast.list ?? []).map(toStep),
+		daily
 	};
+}
+
+/**
+ * Seven local days from Open-Meteo. The One Call daily feed needs a paid
+ * OpenWeather plan; Open-Meteo is free and needs no key. A failure here
+ * must not take the page down, so it degrades to an empty list.
+ */
+async function fetchDaily(lat: number | undefined, lon: number | undefined): Promise<DailyForecast[]> {
+	if (lat == null || lon == null) return [];
+	try {
+		const params = new URLSearchParams({
+			latitude: String(lat),
+			longitude: String(lon),
+			daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+			forecast_days: '7',
+			timezone: 'auto'
+		});
+		const response = await fetch(`${OPEN_METEO_URL}?${params}`);
+		if (!response.ok) return [];
+		const body = (await response.json()) as OpenMeteoResponse;
+		const days = body.daily?.time ?? [];
+		return days.map((iso, i) => ({
+			// Noon UTC keeps the weekday stable across every UTC offset.
+			epochMs: Date.parse(`${iso}T12:00:00Z`),
+			kind: kindOfWmo(body.daily?.weather_code?.[i] ?? 0),
+			minC: body.daily?.temperature_2m_min?.[i] ?? 0,
+			maxC: body.daily?.temperature_2m_max?.[i] ?? 0,
+			precipitationPercent: body.daily?.precipitation_probability_max?.[i] ?? 0
+		}));
+	} catch {
+		return [];
+	}
 }
 
 async function request<T>(url: string, location: StationLocation): Promise<T> {
@@ -114,6 +152,19 @@ function toStep(item: OwForecastItem): ForecastStep {
 	};
 }
 
+/** Map a WMO weather code (Open-Meteo) to a scene kind. */
+function kindOfWmo(code: number): WeatherKind {
+	if (code === 0) return 'clear';
+	if (code <= 2) return 'partly';
+	if (code === 3) return 'clouds';
+	if (code === 45 || code === 48) return 'fog';
+	if (code >= 51 && code <= 57) return 'drizzle';
+	if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+	if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+	if (code >= 95) return 'thunder';
+	return 'clouds';
+}
+
 /** Map an OpenWeather condition id to a scene kind. */
 function kindOf(id: number): WeatherKind {
 	if (id >= 200 && id < 300) return 'thunder';
@@ -136,6 +187,7 @@ interface OwCondition {
 
 interface OwCurrentResponse {
 	weather?: OwCondition[];
+	coord?: { lat?: number; lon?: number };
 	main: {
 		temp: number;
 		feels_like: number;
@@ -160,4 +212,14 @@ interface OwForecastItem {
 
 interface OwForecastResponse {
 	list?: OwForecastItem[];
+}
+
+interface OpenMeteoResponse {
+	daily?: {
+		time?: string[];
+		weather_code?: number[];
+		temperature_2m_max?: number[];
+		temperature_2m_min?: number[];
+		precipitation_probability_max?: number[];
+	};
 }

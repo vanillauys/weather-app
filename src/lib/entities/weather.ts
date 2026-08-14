@@ -55,10 +55,20 @@ export interface ForecastStep {
 	precipitationPercent: number;
 }
 
+export interface DailyForecast {
+	epochMs: number;
+	kind: WeatherKind;
+	minC: number;
+	maxC: number;
+	precipitationPercent: number;
+}
+
 export interface WeatherReport {
 	location: StationLocation;
 	fetchedAtEpochMs: number;
 	timezoneOffsetSeconds: number;
 	current: CurrentWeather;
 	forecast: ForecastStep[];
+	/** Seven local days from Open-Meteo. Empty when that fetch fails. */
+	daily: DailyForecast[];
 }

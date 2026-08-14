@@ -11,7 +11,11 @@
 	import Stars from './scene/stars.svelte';
 	import Terrain from './scene/terrain.svelte';
 
-	let { report, palette }: { report: WeatherReport; palette: ScenePalette } = $props();
+	let {
+		report,
+		palette,
+		dockHeight = 0
+	}: { report: WeatherReport; palette: ScenePalette; dockHeight?: number } = $props();
 
 	const current = $derived(report.current);
 	const kind = $derived(current.kind);
@@ -42,7 +46,8 @@
 			`--cloud:${palette.cloud}`,
 			`--cloud-opacity:${palette.cloudOpacity}`,
 			`--halo:${palette.halo}`,
-			`--drop:${palette.drop}`
+			`--drop:${palette.drop}`,
+			`--dock:${Math.round(dockHeight)}px`
 		].join(';')
 	);
 
@@ -69,7 +74,12 @@
 	{#if cloudCount > 0}
 		<Clouds count={cloudCount} windKmh={current.windKmh} />
 	{/if}
-	<Terrain windKmh={current.windKmh} backdrop={report.location.backdrop} {night} />
+	<!-- The dock (stats + forecast) sits on a solid ground band; the
+	     artwork stands on the horizon above it and is never hidden. -->
+	<div class="art">
+		<Terrain windKmh={current.windKmh} backdrop={report.location.backdrop} {night} />
+	</div>
+	<div class="ground"></div>
 	{#if kind === 'fog'}
 		<Fog />
 	{/if}
@@ -99,5 +109,28 @@
 			var(--sky-mid) 46%,
 			var(--sky-low) 82%
 		);
+	}
+	.art {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: calc(var(--dock) + clamp(1.1rem, 3.5vh, 2.4rem));
+		height: clamp(180px, 34vh, 400px);
+		transition: bottom 280ms ease;
+	}
+	.ground {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: calc(var(--dock) + clamp(1.1rem, 3.5vh, 2.4rem) + 2px);
+		background: var(--hill-front);
+		transition: height 280ms ease;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.art,
+		.ground {
+			transition: none;
+		}
 	}
 </style>

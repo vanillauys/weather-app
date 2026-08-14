@@ -132,6 +132,11 @@
 		color: oklch(0.95 0.01 260);
 		min-height: 100svh;
 	}
+	:where(a, button):focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+		border-radius: 999px;
+	}
 	html {
 		@apply font-sans;
 	}
