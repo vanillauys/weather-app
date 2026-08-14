@@ -1,8 +1,17 @@
 import { env } from '$env/dynamic/private';
-import type { StationLocation } from '$lib/entities/weather';
+import type { SceneBackdrop, StationLocation } from '$lib/entities/weather';
 
 // The default keeps a fresh clone useful before any env is set.
-const DEFAULT_LOCATIONS = 'cape-town|Cape Town, South Africa|Cape Town,ZA';
+const DEFAULT_LOCATIONS = 'cape-town|Cape Town, South Africa|Cape Town,ZA|table-mountain';
+
+const BACKDROPS: SceneBackdrop[] = [
+	'table-mountain',
+	'farm',
+	'wine-farm',
+	'city',
+	'beachfront',
+	'forest'
+];
 
 /** Parse the LOCATIONS env var. See .env.example for the entry format. */
 export function loadLocations(): StationLocation[] {
@@ -30,14 +39,20 @@ function parseEntry(entry: string): StationLocation | null {
 	if (fields.length === 0) return null;
 	if (fields.length === 1) {
 		const [label] = fields;
-		return { slug: slugify(label), label, query: label };
+		return { slug: slugify(label), label, query: label, backdrop: 'table-mountain' };
 	}
 	if (fields.length === 2) {
 		const [label, query] = fields;
-		return { slug: slugify(label), label, query };
+		return { slug: slugify(label), label, query, backdrop: 'table-mountain' };
 	}
-	const [slug, label, query] = fields;
-	return { slug: slugify(slug), label, query };
+	const [slug, label, query, backdrop] = fields;
+	return { slug: slugify(slug), label, query, backdrop: parseBackdrop(backdrop) };
+}
+
+function parseBackdrop(field: string | undefined): SceneBackdrop {
+	return (BACKDROPS as string[]).includes(field ?? '')
+		? (field as SceneBackdrop)
+		: 'table-mountain';
 }
 
 function slugify(text: string): string {

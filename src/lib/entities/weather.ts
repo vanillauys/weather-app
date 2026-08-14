@@ -10,11 +10,21 @@ export type WeatherKind =
 	| 'snow'
 	| 'thunder';
 
+export type SceneBackdrop =
+	| 'table-mountain'
+	| 'farm'
+	| 'wine-farm'
+	| 'city'
+	| 'beachfront'
+	| 'forest';
+
 export interface StationLocation {
 	slug: string;
 	label: string;
 	/** The place query the server sends to OpenWeather, e.g. "Cape Town,ZA". */
 	query: string;
+	/** The scene drawn behind the weather. */
+	backdrop: SceneBackdrop;
 }
 
 export interface CurrentWeather {

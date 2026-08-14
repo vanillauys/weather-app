@@ -62,7 +62,7 @@ async function fetchReport(location: StationLocation, apiKey: string): Promise<W
 	]);
 
 	return {
-		location: { slug: location.slug, label: location.label, query: location.query },
+		location: { ...location },
 		fetchedAtEpochMs: Date.now(),
 		timezoneOffsetSeconds: current.timezone ?? 0,
 		current: toCurrent(current),

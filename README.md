@@ -16,11 +16,13 @@ All configuration is runtime environment variables. See `.env.example`.
 
 | Variable | What |
 |----------|------|
-| `LOCATIONS` | The locations the station serves. `;`-separated entries with `slug\|label\|query` fields. |
+| `LOCATIONS` | The locations the station serves. `;`-separated entries with `slug\|label\|query\|backdrop` fields. |
 | `OPENWEATHER_API_KEY` | The OpenWeather API key. Server-side only. |
 
 Each location gets its own page at `/{slug}`. The floating island selector
-at the top switches between them.
+at the top switches between them. The `backdrop` field picks the scene
+drawn behind the weather: `table-mountain`, `farm`, `wine-farm`, `city`,
+`beachfront`, or `forest`.
 
 ## Develop
 

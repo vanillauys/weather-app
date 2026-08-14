@@ -69,7 +69,7 @@
 	{#if cloudCount > 0}
 		<Clouds count={cloudCount} windKmh={current.windKmh} />
 	{/if}
-	<Terrain windKmh={current.windKmh} />
+	<Terrain windKmh={current.windKmh} backdrop={report.location.backdrop} {night} />
 	{#if kind === 'fog'}
 		<Fog />
 	{/if}
