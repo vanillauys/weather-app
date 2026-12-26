@@ -291,6 +291,8 @@ export class Stage {
 
 	/** Turn the model by a drag. Both values are in radians. */
 	drag(yaw: number, pitch: number) {
+		// The hand of the user wins against the turn of rise().
+		gsap.killTweensOf(this, 'yawTarget');
 		this.yawTarget += yaw;
 		this.pitchTarget = gsap.utils.clamp(-0.16, 0.62, this.pitchTarget + pitch);
 		if (!this.moving) {

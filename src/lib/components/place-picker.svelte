@@ -303,7 +303,9 @@
 	}
 
 
+	/* The page lets clicks through to the model. The dialog must take them. */
 	dialog {
+		pointer-events: auto;
 		margin: 0;
 		padding: 0;
 		border: 0;
