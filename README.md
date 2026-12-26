@@ -1,28 +1,43 @@
 # weather-app
 
-An animated weather station at `weather.vanillauys.com`. The whole page is
-the weather: the sky, the light, and the motion follow the live conditions.
-Rain falls when it rains. Trees sway when the wind blows.
+A weather station at `weather.wihan.dev`. The page shows a live 3D model of
+the real land around a town. The sun, the moon, the clouds, the rain, the
+snow, and the wind on the model follow the live conditions. Drag the timeline
+to move the model through the next five days.
+
+## Use
+
+- The home page shows Cape Town. Each other place has its own page, for
+  example `/kyoto-1857910`. The number is the GeoNames id.
+- The button with the name of the place opens the list of places. The browser
+  keeps the places of the visitor in `localStorage`.
+- "Still scene" stops all motion. The page also follows the
+  `prefers-reduced-motion` setting of the device.
 
 ## Stack
 
-- SvelteKit 2 + Svelte 5 (runes), Tailwind v4, GSAP as the one motion system.
+- SvelteKit 2 + Svelte 5 (runes), Tailwind v4.
+- three.js draws the model (`src/lib/stage`). GSAP moves it.
 - `svelte-adapter-bun` emits a standalone Bun server in `build/`.
 - The server calls the OpenWeather API. The browser never sees the key.
 
+| Data | Source | Key |
+|------|--------|-----|
+| Current weather, five days, air quality | OpenWeather | `OPENWEATHER_API_KEY` |
+| Week ahead | Open-Meteo | none |
+| Search for a town | Open-Meteo geocoding (GeoNames) | none |
+| Shape of the land | Terrain Tiles on AWS | none |
+
 ## Configuration
 
-All configuration is runtime environment variables. See `.env.example`.
+The app needs one runtime environment variable: `OPENWEATHER_API_KEY`.
 
-| Variable | What |
-|----------|------|
-| `LOCATIONS` | The locations the station serves. `;`-separated entries with `slug\|label\|query\|backdrop` fields. |
-| `OPENWEATHER_API_KEY` | The OpenWeather API key. Server-side only. |
+## Agents
 
-Each location gets its own page at `/{slug}`. The floating island selector
-at the top switches between them. The `backdrop` field picks the scene
-drawn behind the weather: `table-mountain`, `farm`, `wine-farm`, `city`,
-`beachfront`, or `forest`.
+- `/llms.txt` tells an agent how to use the site.
+- `/{place}.md` gives the report of a place as Markdown. The place pages give
+  the same Markdown for a request with `Accept: text/markdown`.
+- `/openapi.json` describes the JSON API under `/api`.
 
 ## Develop
 
@@ -35,4 +50,5 @@ bun run check    # type-check - the verification gate
 ## Deploy
 
 Dokploy builds the repo `Dockerfile` and serves the container on port 3000
-behind Traefik. The service is declared in `vanillauys-tf/services.tf`.
+behind Traefik. `wihan-dev-tf/weather.tf` declares the service: the `master`
+branch goes to `weather.wihan.dev`, and `dev` goes to `dev-weather.wihan.dev`.

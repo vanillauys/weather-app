@@ -1,57 +1,81 @@
 <script lang="ts">
 	import { page } from '$app/state';
+
+	const missing = $derived(page.status === 404);
+	const title = $derived(missing ? 'This place is not on the map' : 'The weather does not answer');
+	const description = $derived(
+		missing
+			? 'No town has this address. The home page shows Cape Town, and the search finds other towns.'
+			: 'The weather service has a problem at this moment. Try again in a minute.'
+	);
 </script>
 
-<main class="wrap">
-	<p class="code">{page.status}</p>
-	<h1>The station is offline</h1>
-	<p class="msg">{page.error?.message ?? 'Something failed on the way to the weather service.'}</p>
-	<a href="/">try again</a>
+<svelte:head>
+	<title>{title} | vanillauys weather</title>
+	<meta name="description" content={description} />
+	<meta name="robots" content="noindex" />
+	<meta name="theme-color" content="#1c2c40" />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="vanillauys weather" />
+	<meta property="og:title" content={title} />
+	<meta property="og:description" content={description} />
+	<meta property="og:image" content={`${page.url.origin}/og.jpg`} />
+	<meta name="twitter:card" content="summary_large_image" />
+</svelte:head>
+
+<main>
+	<svg viewBox="0 0 600 200" aria-hidden="true">
+		<!-- The contour lines of an unknown hill. -->
+		<path d="M10 190C90 120 150 60 260 50S470 90 590 190" />
+		<path d="M70 190C130 140 180 88 265 80S430 110 520 190" />
+		<path d="M130 190C175 155 210 116 270 110S390 130 455 190" />
+		<path d="M190 190C215 168 240 144 278 140S350 152 392 190" />
+	</svg>
+	<h1>{title}</h1>
+	<p>{description}</p>
+	{#if page.error?.message}<p class="cause">Error {page.status}: {page.error.message}</p>{/if}
+	<a href="/">Show Cape Town</a>
 </main>
 
 <style>
-	.wrap {
-		min-height: 100svh;
+	main {
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-		gap: 0.6rem;
+		align-items: flex-start;
+		gap: 1rem;
+		min-height: 100svh;
 		padding: clamp(1.5rem, 6vw, 5rem);
-		background: linear-gradient(to bottom, oklch(0.13 0.04 280), oklch(0.2 0.04 265) 70%, oklch(0.26 0.035 255));
-		color: oklch(0.95 0.01 260);
 	}
-	.code {
-		font-family: var(--font-mono);
-		font-size: 0.8rem;
-		letter-spacing: 0.3em;
-		color: oklch(0.95 0.01 260 / 0.6);
+	svg {
+		width: min(100%, 34rem);
+		margin-bottom: 1rem;
+		fill: none;
+		stroke: oklch(0.79 0.14 48);
+		stroke-width: 2.5;
 	}
 	h1 {
+		max-width: 16ch;
 		font-family: var(--font-display);
-		font-weight: 680;
-		text-transform: uppercase;
-		font-size: clamp(2.4rem, 7vw, 5rem);
-		line-height: 0.95;
+		font-weight: 700;
+		font-size: clamp(2.5rem, 7vw, 5rem);
+		line-height: 1;
 	}
-	.msg {
-		max-width: 42ch;
-		color: oklch(0.95 0.01 260 / 0.75);
+	p {
+		max-width: 48ch;
+		font-size: 1.125rem;
+		line-height: 1.5;
+	}
+	.cause {
+		font-size: 0.9375rem;
+		color: oklch(0.86 0.02 250);
 	}
 	a {
-		width: fit-content;
-		margin-top: 1.2rem;
-		font-family: var(--font-mono);
-		font-size: 0.8rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		padding: 0.65rem 1.3rem;
-		border-radius: 999px;
-		border: 1px solid oklch(1 0 0 / 0.25);
-		color: inherit;
-		text-decoration: none;
-		transition: background 160ms ease;
-	}
-	a:hover {
-		background: oklch(1 0 0 / 0.1);
+		margin-top: 0.75rem;
+		padding: 0.875rem 1.25rem;
+		border-radius: 0.875rem;
+		font-weight: 700;
+		color: oklch(0.985 0.01 60);
+		background: oklch(0.53 0.185 36);
 	}
 </style>

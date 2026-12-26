@@ -10,49 +10,44 @@ export type WeatherKind =
 	| 'snow'
 	| 'thunder';
 
-export type SceneBackdrop =
-	| 'table-mountain'
-	| 'farm'
-	| 'wine-farm'
-	| 'city'
-	| 'beachfront'
-	| 'forest';
-
-export interface StationLocation {
+/** A place on the map. The id is the GeoNames id, so it stays stable. */
+export interface Place {
+	id: number;
+	/** The path segment of the place page, e.g. "robertson-3362349". */
 	slug: string;
-	label: string;
-	/** The place query the server sends to OpenWeather, e.g. "Cape Town,ZA". */
-	query: string;
-	/** The scene drawn behind the weather. */
-	backdrop: SceneBackdrop;
+	name: string;
+	region: string;
+	country: string;
+	countryCode: string;
+	lat: number;
+	lon: number;
+	elevationM: number;
+	population: number;
 }
 
-export interface CurrentWeather {
+export interface Conditions {
 	kind: WeatherKind;
-	isDay: boolean;
 	/** Human description from OpenWeather, e.g. "light rain". */
 	description: string;
 	tempC: number;
 	feelsLikeC: number;
-	minC: number;
-	maxC: number;
 	humidityPercent: number;
+	pressureHpa: number;
 	cloudPercent: number;
 	windKmh: number;
-	windGustKmh: number | null;
+	windGustKmh: number;
+	/** The direction the wind comes from, in degrees clockwise from north. */
 	windDeg: number;
+	/** Null when OpenWeather sends no visibility. The feed stops at 10 km. */
+	visibilityKm: number | null;
 	rainMmPerHour: number;
 	snowMmPerHour: number;
-	sunriseEpochMs: number;
-	sunsetEpochMs: number;
+	/** The chance of rain or snow. Current conditions have no chance: 0. */
+	precipitationPercent: number;
 }
 
-export interface ForecastStep {
+export interface ForecastStep extends Conditions {
 	epochMs: number;
-	kind: WeatherKind;
-	isDay: boolean;
-	tempC: number;
-	precipitationPercent: number;
 }
 
 export interface DailyForecast {
@@ -63,12 +58,22 @@ export interface DailyForecast {
 	precipitationPercent: number;
 }
 
+export interface AirQuality {
+	/** The OpenWeather index: 1 is good, 5 is very poor. */
+	index: 1 | 2 | 3 | 4 | 5;
+	pm25: number;
+	pm10: number;
+	ozone: number;
+}
+
 export interface WeatherReport {
-	location: StationLocation;
+	place: Place;
 	fetchedAtEpochMs: number;
 	timezoneOffsetSeconds: number;
-	current: CurrentWeather;
+	current: Conditions;
+	/** Five days in steps of three hours, from OpenWeather. */
 	forecast: ForecastStep[];
 	/** Seven local days from Open-Meteo. Empty when that fetch fails. */
 	daily: DailyForecast[];
+	air: AirQuality | null;
 }

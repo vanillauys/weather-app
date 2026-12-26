@@ -1,12 +1,10 @@
 @import 'tailwindcss';
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
-@import "@fontsource-variable/schibsted-grotesk";
-@import "@fontsource-variable/big-shoulders";
-@import "@fontsource-variable/sometype-mono";
+@import "@fontsource-variable/national-park";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
 
 @custom-variant dark (&:is(.dark *));
-@plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
 :root {
@@ -79,9 +77,8 @@
 }
 
 @theme inline {
-	--font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
-	--font-display: 'Big Shoulders Variable', 'Schibsted Grotesk Variable', sans-serif;
-	--font-mono: 'Sometype Mono Variable', ui-monospace, monospace;
+	--font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--font-display: 'National Park Variable', 'Atkinson Hyperlegible Next Variable', sans-serif;
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);
 	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -126,18 +123,43 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
-	body {
-		/* Deep night blue: the first paint before a scene palette lands. */
-		background: oklch(0.16 0.03 270);
-		color: oklch(0.95 0.01 260);
-		min-height: 100svh;
-	}
-	:where(a, button):focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 3px;
-		border-radius: 999px;
-	}
 	html {
 		@apply font-sans;
 	}
+	body {
+		background: oklch(0.3 0.045 255);
+		color: oklch(0.985 0.006 250);
+	}
+	:where(a, button, input, summary, [tabindex='0']):focus-visible {
+		outline: 3px solid currentColor;
+		outline-offset: 2px;
+	}
+}
+
+/* The two tones follow the sky. Paper by day, slate by night. */
+[data-tone] {
+	--accent: oklch(0.65 0.21 38);
+	--accent-strong: oklch(0.53 0.185 36);
+}
+[data-tone='day'] {
+	color-scheme: light;
+	--panel: oklch(0.972 0.012 85);
+	--panel-ink: oklch(0.24 0.03 255);
+	--panel-soft: oklch(0.45 0.03 255);
+	--panel-line: oklch(0.24 0.03 255 / 0.18);
+	--panel-hover: oklch(0.24 0.03 255 / 0.07);
+	--panel-accent: oklch(0.5 0.18 36);
+	--panel-rain: oklch(0.47 0.12 245);
+	--rain: oklch(0.52 0.13 248);
+}
+[data-tone='night'] {
+	color-scheme: dark;
+	--panel: oklch(0.225 0.032 258);
+	--panel-ink: oklch(0.965 0.008 250);
+	--panel-soft: oklch(0.79 0.02 250);
+	--panel-line: oklch(0.965 0.008 250 / 0.2);
+	--panel-hover: oklch(0.965 0.008 250 / 0.09);
+	--panel-accent: oklch(0.79 0.14 48);
+	--panel-rain: oklch(0.8 0.09 232);
+	--rain: oklch(0.7 0.12 238);
 }

@@ -1,79 +1,89 @@
 import { env } from '$env/dynamic/private';
 import { error } from '@sveltejs/kit';
 import type {
-	CurrentWeather,
+	AirQuality,
+	Conditions,
 	DailyForecast,
-	ForecastStep,
-	StationLocation,
+	Place,
 	WeatherKind,
 	WeatherReport
 } from '$lib/entities/weather';
+import { conditionsAt, HOUR_MS, localDays, series } from '$lib/weather/timeline';
 
-const BASE_URL = 'https://api.openweathermap.org/data/2.5';
+const BASE_URL = 'https://api.openweathermap.org';
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
-const CACHE_TTL_MS = 5 * 60_000;
-
-interface CacheEntry {
-	at: number;
-	report: WeatherReport;
-}
+const CACHE_TTL_MS = 10 * 60_000;
+const MAX_CACHED = 500;
 
 // One process serves the site, so a module-level cache is enough.
-const cache = new Map<string, CacheEntry>();
+const cache = new Map<number, WeatherReport>();
 
-/** Get a report for a location. Serve a cached report when it is fresh enough. */
-export async function getWeatherReport(location: StationLocation): Promise<WeatherReport> {
-	const cached = cache.get(location.slug);
-	const now = Date.now();
-	if (cached && now - cached.at < CACHE_TTL_MS) return cached.report;
-
-	const apiKey = env.OPENWEATHER_API_KEY;
-	if (!apiKey) error(500, 'OPENWEATHER_API_KEY is not set.');
+/** Get a report for a place. Serve a cached report when it is fresh enough. */
+export async function getWeatherReport(place: Place): Promise<WeatherReport> {
+	const cached = cache.get(place.id);
+	if (cached && Date.now() - cached.fetchedAtEpochMs < CACHE_TTL_MS) return cached;
 
 	try {
-		const report = await fetchReport(location, apiKey);
-		cache.set(location.slug, { at: now, report });
+		const report = await fetchReport(place);
+		cache.delete(place.id);
+		cache.set(place.id, report);
+		if (cache.size > MAX_CACHED) {
+			const oldest = cache.keys().next().value;
+			if (oldest !== undefined) cache.delete(oldest);
+		}
 		return report;
 	} catch (cause) {
 		// A stale report beats an error page while OpenWeather has a bad moment.
-		if (cached) return cached.report;
+		if (cached) return cached;
 		throw cause;
 	}
 }
 
-// A query is either a place name ("Cape Town,ZA") or a coordinate pair
-// ("-34.05,22.32"). Small places are often absent from the OpenWeather
-// city database, so coordinates are the reliable form for them.
-const COORDINATE_QUERY = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
-
-function placeParams(query: string): Record<string, string> {
-	const match = COORDINATE_QUERY.exec(query);
-	if (match) return { lat: match[1], lon: match[2] };
-	return { q: query };
+/** The name of the town at the coordinates. */
+export async function townNameAt(lat: number, lon: number): Promise<string> {
+	const [town] = await request<{ name: string }[]>('/geo/1.0/reverse', { lat, lon, limit: 1 });
+	if (!town) error(404, 'No known town is near your position.');
+	return town.name;
 }
 
-async function fetchReport(location: StationLocation, apiKey: string): Promise<WeatherReport> {
-	const query = new URLSearchParams({
-		...placeParams(location.query),
-		units: 'metric',
-		appid: apiKey
-	});
-	const [current, forecast] = await Promise.all([
-		request<OwCurrentResponse>(`${BASE_URL}/weather?${query}`, location),
-		request<OwForecastResponse>(`${BASE_URL}/forecast?${query}&cnt=9`, location)
+async function fetchReport(place: Place): Promise<WeatherReport> {
+	const query = { lat: place.lat, lon: place.lon, units: 'metric' };
+	const [current, forecast, air, daily] = await Promise.all([
+		request<OwCurrentResponse>('/data/2.5/weather', query),
+		request<OwForecastResponse>('/data/2.5/forecast', query),
+		request<OwAirResponse>('/data/2.5/air_pollution', query),
+		fetchDaily(place)
 	]);
 
-	// OpenWeather resolved the place, so its coordinates feed Open-Meteo.
-	const daily = await fetchDaily(current.coord?.lat, current.coord?.lon);
-
-	return {
-		location: { ...location },
+	const report: WeatherReport = {
+		place,
 		fetchedAtEpochMs: Date.now(),
-		timezoneOffsetSeconds: current.timezone ?? 0,
-		current: toCurrent(current),
-		forecast: (forecast.list ?? []).map(toStep),
-		daily
+		timezoneOffsetSeconds: current.timezone,
+		current: toConditions(current),
+		forecast: forecast.list.map((item) => ({ epochMs: item.dt * 1000, ...toConditions(item) })),
+		daily,
+		air: toAirQuality(air)
 	};
+
+	// The two services do not agree fully. Widen the range of each day, so a
+	// temperature on the page is never outside the range of its day.
+	const days = localDays(report);
+	report.daily = daily.map((day, i) => {
+		const temps = series(report)
+			.filter((step) => days[i] && step.epochMs >= days[i].startMs && step.epochMs < days[i].endMs)
+			.map((step) => step.tempC);
+		return {
+			...day,
+			// The daily code names the worst hour. Fog at dawn is not a day of fog.
+			kind:
+				day.kind === 'fog' && days[i]
+					? conditionsAt(report, days[i].startMs + 13 * HOUR_MS).kind
+					: day.kind,
+			minC: Math.min(day.minC, ...temps),
+			maxC: Math.max(day.maxC, ...temps)
+		};
+	});
+	return report;
 }
 
 /**
@@ -81,12 +91,11 @@ async function fetchReport(location: StationLocation, apiKey: string): Promise<W
  * OpenWeather plan; Open-Meteo is free and needs no key. A failure here
  * must not take the page down, so it degrades to an empty list.
  */
-async function fetchDaily(lat: number | undefined, lon: number | undefined): Promise<DailyForecast[]> {
-	if (lat == null || lon == null) return [];
+async function fetchDaily(place: Place): Promise<DailyForecast[]> {
 	try {
 		const params = new URLSearchParams({
-			latitude: String(lat),
-			longitude: String(lon),
+			latitude: String(place.lat),
+			longitude: String(place.lon),
 			daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
 			forecast_days: '7',
 			timezone: 'auto'
@@ -108,47 +117,45 @@ async function fetchDaily(lat: number | undefined, lon: number | undefined): Pro
 	}
 }
 
-async function request<T>(url: string, location: StationLocation): Promise<T> {
-	const response = await fetch(url);
-	if (response.status === 404) {
-		error(404, `OpenWeather does not know "${location.query}".`);
-	}
-	if (!response.ok) {
-		error(502, `The weather service answered ${response.status}.`);
-	}
+async function request<T>(path: string, query: Record<string, string | number>): Promise<T> {
+	const apiKey = env.OPENWEATHER_API_KEY;
+	if (!apiKey) error(500, 'OPENWEATHER_API_KEY is not set.');
+	const params = new URLSearchParams({ appid: apiKey });
+	for (const [name, value] of Object.entries(query)) params.set(name, String(value));
+	const response = await fetch(`${BASE_URL}${path}?${params}`);
+	if (!response.ok) error(502, `OpenWeather answered ${response.status}.`);
 	return (await response.json()) as T;
 }
 
-function toCurrent(body: OwCurrentResponse): CurrentWeather {
-	const condition = body.weather?.[0];
+function toConditions(item: OwConditions): Conditions {
+	const condition = item.weather[0];
+	const windKmh = (item.wind?.speed ?? 0) * 3.6;
 	return {
 		kind: kindOf(condition?.id ?? 800),
-		isDay: (condition?.icon ?? 'd').endsWith('d'),
 		description: condition?.description ?? '',
-		tempC: body.main.temp,
-		feelsLikeC: body.main.feels_like,
-		minC: body.main.temp_min,
-		maxC: body.main.temp_max,
-		humidityPercent: body.main.humidity,
-		cloudPercent: body.clouds?.all ?? 0,
-		windKmh: (body.wind?.speed ?? 0) * 3.6,
-		windGustKmh: body.wind?.gust != null ? body.wind.gust * 3.6 : null,
-		windDeg: body.wind?.deg ?? 0,
-		rainMmPerHour: body.rain?.['1h'] ?? 0,
-		snowMmPerHour: body.snow?.['1h'] ?? 0,
-		sunriseEpochMs: (body.sys?.sunrise ?? 0) * 1000,
-		sunsetEpochMs: (body.sys?.sunset ?? 0) * 1000
+		tempC: item.main.temp,
+		feelsLikeC: item.main.feels_like,
+		humidityPercent: item.main.humidity,
+		pressureHpa: item.main.pressure,
+		cloudPercent: item.clouds?.all ?? 0,
+		windKmh,
+		windGustKmh: Math.max(windKmh, (item.wind?.gust ?? 0) * 3.6),
+		windDeg: item.wind?.deg ?? 0,
+		visibilityKm: item.visibility == null ? null : item.visibility / 1000,
+		rainMmPerHour: item.rain?.['1h'] ?? (item.rain?.['3h'] ?? 0) / 3,
+		snowMmPerHour: item.snow?.['1h'] ?? (item.snow?.['3h'] ?? 0) / 3,
+		precipitationPercent: Math.round((item.pop ?? 0) * 100)
 	};
 }
 
-function toStep(item: OwForecastItem): ForecastStep {
-	const condition = item.weather?.[0];
+function toAirQuality(body: OwAirResponse): AirQuality | null {
+	const [reading] = body.list;
+	if (!reading) return null;
 	return {
-		epochMs: item.dt * 1000,
-		kind: kindOf(condition?.id ?? 800),
-		isDay: (condition?.icon ?? 'd').endsWith('d'),
-		tempC: item.main.temp,
-		precipitationPercent: Math.round((item.pop ?? 0) * 100)
+		index: reading.main.aqi,
+		pm25: reading.components.pm2_5,
+		pm10: reading.components.pm10,
+		ozone: reading.components.o3
 	};
 }
 
@@ -179,39 +186,30 @@ function kindOf(id: number): WeatherKind {
 
 // ---- minimal OpenWeather wire types ----
 
-interface OwCondition {
-	id: number;
-	description: string;
-	icon: string;
-}
-
-interface OwCurrentResponse {
-	weather?: OwCondition[];
-	coord?: { lat?: number; lon?: number };
-	main: {
-		temp: number;
-		feels_like: number;
-		temp_min: number;
-		temp_max: number;
-		humidity: number;
-	};
+interface OwConditions {
+	weather: { id: number; description: string }[];
+	main: { temp: number; feels_like: number; humidity: number; pressure: number };
 	wind?: { speed?: number; deg?: number; gust?: number };
 	clouds?: { all?: number };
-	rain?: { '1h'?: number };
-	snow?: { '1h'?: number };
-	sys?: { sunrise?: number; sunset?: number };
-	timezone?: number;
-}
-
-interface OwForecastItem {
-	dt: number;
-	main: { temp: number };
-	weather?: OwCondition[];
+	visibility?: number;
+	rain?: { '1h'?: number; '3h'?: number };
+	snow?: { '1h'?: number; '3h'?: number };
 	pop?: number;
 }
 
+interface OwCurrentResponse extends OwConditions {
+	timezone: number;
+}
+
 interface OwForecastResponse {
-	list?: OwForecastItem[];
+	list: (OwConditions & { dt: number })[];
+}
+
+interface OwAirResponse {
+	list: {
+		main: { aqi: AirQuality['index'] };
+		components: { pm2_5: number; pm10: number; o3: number };
+	}[];
 }
 
 interface OpenMeteoResponse {

@@ -22,15 +22,23 @@ export function fmtTime(epochMs: number, offsetSeconds: number): string {
 	return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
 }
 
-/** "15h" for the forecast strip. */
-export function fmtHour(epochMs: number, offsetSeconds: number): string {
-	return `${pad(shifted(epochMs, offsetSeconds).getUTCHours())}h`;
+const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** "Thursday 14 Aug" in the location's local time. */
+export function fmtDayLong(epochMs: number, offsetSeconds: number): string {
+	const date = shifted(epochMs, offsetSeconds);
+	return `${LONG_DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
 }
 
 /** "Thu 14 Aug" in the location's local time. */
 export function fmtDay(epochMs: number, offsetSeconds: number): string {
 	const date = shifted(epochMs, offsetSeconds);
 	return `${DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+}
+
+/** "Thu" in the location's local time. */
+export function fmtWeekdayAt(epochMs: number, offsetSeconds: number): string {
+	return DAYS[shifted(epochMs, offsetSeconds).getUTCDay()];
 }
 
 /** "Thu" for a daily forecast entry anchored at noon UTC. */
