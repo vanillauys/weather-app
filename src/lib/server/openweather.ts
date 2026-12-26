@@ -16,7 +16,7 @@ const CACHE_TTL_MS = 10 * 60_000;
 const MAX_CACHED = 500;
 
 // One process serves the site, so a module-level cache is enough.
-const cache = new Map<number, WeatherReport>();
+const cache = new Map<Place['id'], WeatherReport>();
 
 /** Get a report for a place. Serve a cached report when it is fresh enough. */
 export async function getWeatherReport(place: Place): Promise<WeatherReport> {
@@ -39,11 +39,30 @@ export async function getWeatherReport(place: Place): Promise<WeatherReport> {
 	}
 }
 
-/** The name of the town at the coordinates. */
-export async function townNameAt(lat: number, lon: number): Promise<string> {
-	const [town] = await request<{ name: string }[]>('/geo/1.0/reverse', { lat, lon, limit: 1 });
-	if (!town) error(404, 'No known town is near your position.');
-	return town.name;
+/** The GeoNames id of the town at the coordinates. */
+export async function townIdAt(lat: number, lon: number): Promise<number> {
+	const { id } = await request<{ id: number }>('/data/2.5/weather', { lat, lon });
+	if (!id) error(404, 'No known town is near your position.');
+	return id;
+}
+
+/** The region and the country at the coordinates. Both are empty at sea. */
+export async function areaAt(
+	lat: number,
+	lon: number
+): Promise<Pick<Place, 'region' | 'country' | 'countryCode'>> {
+	const [area] = await request<{ state?: string; country: string }[]>('/geo/1.0/reverse', {
+		lat,
+		lon,
+		limit: 1
+	});
+	const countryCode = area?.country ?? '';
+	const names = new Intl.DisplayNames('en', { type: 'region' });
+	return {
+		region: area?.state ?? '',
+		country: countryCode && (names.of(countryCode) ?? ''),
+		countryCode
+	};
 }
 
 async function fetchReport(place: Place): Promise<WeatherReport> {

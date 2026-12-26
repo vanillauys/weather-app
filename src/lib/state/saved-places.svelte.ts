@@ -17,7 +17,7 @@ class SavedPlaces {
 		this.#store([...this.list, { id, slug, name, region, country }]);
 	}
 
-	remove(id: number) {
+	remove(id: Place['id']) {
 		this.#store(this.list.filter((place) => place.id !== id));
 	}
 

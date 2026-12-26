@@ -5,9 +5,10 @@
 	import type { Conditions, Place, WeatherReport } from '$lib/entities/weather';
 	import { EASE_ARRIVE, gsap, motionOk } from '$lib/motion/gsap';
 	import { FEATURED, placePath } from '$lib/places/featured';
+	import { findPlaces, type FoundPlace } from '$lib/places/search';
 	import { savedPlaces, type SavedPlace } from '$lib/state/saved-places.svelte';
 	import { getStation } from '$lib/state/station.svelte';
-	import { sentenceCase } from '$lib/weather/describe';
+	import { placeContext, sentenceCase } from '$lib/weather/describe';
 
 	const station = getStation();
 	const place = $derived(station.report.place);
@@ -15,10 +16,10 @@
 	let dialog: HTMLDialogElement;
 	let input: HTMLInputElement;
 	let query = $state('');
-	let results = $state<Place[] | null>(null);
+	let results = $state<FoundPlace[] | null>(null);
 	let status = $state('');
 	let locating = $state(false);
-	let current = $state<Record<number, Conditions>>({});
+	let current = $state<Record<Place['id'], Conditions>>({});
 
 	const suggestions = $derived(
 		FEATURED.filter((featured) => !savedPlaces.list.some((saved) => saved.id === featured.id))
@@ -32,14 +33,10 @@
 		queueMicrotask(() => savedPlaces.add(opened));
 	});
 
-	function context(item: SavedPlace): string {
-		return [item.region, item.country]
-			.filter((part, i, all) => part && part !== item.name && all.indexOf(part) === i)
-			.join(', ');
-	}
-
 	function open() {
 		dialog.showModal();
+		// On a phone, the keyboard would hide the saved places.
+		if (window.matchMedia('(pointer: fine)').matches) input.focus();
 		void loadCurrent();
 		if (!motionOk()) return;
 		const wide = window.matchMedia('(min-width: 900px)').matches;
@@ -85,23 +82,19 @@
 			return;
 		}
 		const abort = new AbortController();
+		status = 'Searching the globe';
 		const timer = setTimeout(async () => {
 			try {
-				const response = await fetch(`/api/places?q=${encodeURIComponent(text)}`, {
-					signal: abort.signal
-				});
-				if (!response.ok) {
-					status = 'The search does not answer. Try again in a minute.';
-					return;
-				}
-				const found = ((await response.json()) as { places: Place[] }).places;
+				const found = await findPlaces(text, abort.signal);
 				results = found;
 				status =
 					found.length === 0
-						? `No town matches "${text}". Check the spelling.`
-						: `${found.length} ${found.length === 1 ? 'town' : 'towns'} found`;
+						? `No place matches "${text}". Check the spelling, or add the country.`
+						: `${found.length} ${found.length === 1 ? 'place' : 'places'} found`;
 			} catch (cause) {
-				if (!abort.signal.aborted) throw cause;
+				if (abort.signal.aborted) return;
+				status = 'The search does not answer. Try again in a minute.';
+				throw cause;
 			}
 		}, 180);
 		return () => {
@@ -132,20 +125,24 @@
 			},
 			() => {
 				locating = false;
-				status = 'The browser did not give your position. Search for a town instead.';
+				status = 'The browser did not give your position. Search for a place instead.';
 			},
 			{ timeout: 10_000, maximumAge: 600_000 }
 		);
 	}
 
-	function remove(item: SavedPlace) {
+	function remove(item: Pick<SavedPlace, 'id' | 'name'>) {
 		savedPlaces.remove(item.id);
 		status = `${item.name} is not in your places now.`;
 		input.focus();
 	}
 
-	/** The arrow keys move between the search field and the places. */
+	/** Enter opens the best match. The arrow keys move between the field and the places. */
 	function moveFocus(event: KeyboardEvent) {
+		if (event.key === 'Enter' && event.target === input && results) {
+			dialog.querySelector<HTMLElement>('a[data-place]')?.click();
+			return;
+		}
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		const stops = [input, ...dialog.querySelectorAll<HTMLElement>('a[data-place]')];
 		const at = stops.indexOf(document.activeElement as HTMLElement);
@@ -155,7 +152,7 @@
 	}
 </script>
 
-{#snippet row(item: SavedPlace, removable: boolean)}
+{#snippet row(item: Pick<SavedPlace, 'id' | 'slug' | 'name'>, context: string, removable: boolean)}
 	<li data-row>
 		<a
 			data-place
@@ -165,7 +162,7 @@
 		>
 			<span class="where">
 				<span class="name">{item.name}</span>
-				<span class="context">{context(item)}</span>
+				<span class="context">{context}</span>
 			</span>
 			{#if removable && current[item.id]}
 				{@const now = current[item.id]}
@@ -218,8 +215,7 @@
 			<button type="button" class="close" onclick={close}>Close</button>
 		</header>
 
-		<label for="place-search">Search for a town or city</label>
-		<!-- svelte-ignore a11y_autofocus -->
+		<label for="place-search">Search for a town, a park, or a landmark</label>
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -229,15 +225,14 @@
 			autocapitalize="words"
 			spellcheck="false"
 			enterkeyhint="search"
-			placeholder="Knysna, Oslo, Kyoto"
-			autofocus
+			placeholder="Worcester or Kruger National Park"
 		/>
 		<p class="status" role="status">{status}</p>
 
 		<div class="lists">
 			{#if results}
 				<ul aria-label="Search results">
-					{#each results as item (item.id)}{@render row(item, false)}{/each}
+					{#each results as item (item.id)}{@render row(item, item.context, false)}{/each}
 				</ul>
 			{:else}
 				<button type="button" class="position" onclick={useMyPosition} disabled={locating} data-row>
@@ -249,13 +244,13 @@
 				{#if savedPlaces.list.length > 0}
 					<h3>Your places</h3>
 					<ul>
-						{#each savedPlaces.list as item (item.id)}{@render row(item, true)}{/each}
+						{#each savedPlaces.list as item (item.id)}{@render row(item, placeContext(item), true)}{/each}
 					</ul>
 				{/if}
 				{#if suggestions.length > 0}
 					<h3>Good relief to visit</h3>
 					<ul class="ideas">
-						{#each suggestions as item (item.id)}{@render row(item, false)}{/each}
+						{#each suggestions as item (item.id)}{@render row(item, placeContext(item), false)}{/each}
 					</ul>
 				{/if}
 			{/if}
@@ -467,15 +462,23 @@
 			padding: 2rem;
 		}
 	}
+	/* A full screen on a phone keeps the results above the keyboard. */
 	@media (max-width: 899px) {
 		dialog {
 			width: 100%;
-			height: 88dvh;
-			margin-top: 12dvh;
-			border-radius: 1.25rem 1.25rem 0 0;
+			height: 100dvh;
 		}
 		.panel {
-			padding-bottom: max(1rem, env(safe-area-inset-bottom));
+			padding: max(0.75rem, env(safe-area-inset-top)) 1.25rem
+				max(0.75rem, env(safe-area-inset-bottom));
+		}
+		header {
+			margin-bottom: 0.75rem;
+		}
+		.close {
+			min-height: 3rem;
+			padding-inline: 1rem;
+			margin-right: -1rem;
 		}
 	}
 </style>

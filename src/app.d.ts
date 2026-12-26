@@ -9,7 +9,10 @@ declare global {
 		interface PageData {
 			report?: WeatherReport;
 		}
-		// interface PageState {}
+		interface PageState {
+			/** The full-screen map on a phone. The Back button closes it. */
+			exploring?: boolean;
+		}
 		// interface Platform {}
 	}
 }

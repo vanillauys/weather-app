@@ -4,6 +4,9 @@
 	import { sentenceCase, windSentence } from '$lib/weather/describe';
 	import { fmtDayLong, fmtTime } from '$lib/weather/format';
 
+	/** The map mode of the phone needs only two lines. */
+	let { compact }: { compact: boolean } = $props();
+
 	const station = getStation();
 	const conditions = $derived(station.conditions);
 	const tz = $derived(station.report.timezoneOffsetSeconds);
@@ -31,7 +34,7 @@
 	});
 </script>
 
-<div class="readout">
+<div class="readout" class:compact>
 	<p class="when">
 		<time datetime={new Date(station.clockMs).toISOString()}>
 			{fmtDayLong(station.clockMs, tz)}, {fmtTime(station.clockMs, tz)}
@@ -43,10 +46,12 @@
 	<p class="temp" style:font-weight={weight}>
 		{degrees}<span class="unit" aria-hidden="true">°</span><span class="sr-only"> degrees Celsius</span>
 	</p>
-	<p class="condition">{sentenceCase(conditions.description)}</p>
-	<p class="detail">
-		Feels like {Math.round(conditions.feelsLikeC)}°. {windSentence(conditions)}
-	</p>
+	<div class="words">
+		<p class="condition">{sentenceCase(conditions.description)}</p>
+		<p class="detail">
+			Feels like {Math.round(conditions.feelsLikeC)}°. {windSentence(conditions)}
+		</p>
+	</div>
 </div>
 
 <style>
@@ -98,10 +103,21 @@
 		line-height: 1.45;
 		max-width: 30ch;
 	}
+	/* On a phone, the words stand beside the number. The model gets the space. */
 	@media (max-width: 899px) {
+		.readout {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			column-gap: 1rem;
+			align-items: center;
+			max-width: 30rem;
+		}
+		.when {
+			grid-column: 1 / -1;
+		}
 		.temp {
-			font-size: clamp(6rem, 30vw, 9rem);
-			margin-block: 0.25rem 0.5rem;
+			font-size: clamp(5rem, 25vw, 7.5rem);
+			margin-block: 0.25rem 0;
 		}
 		.condition {
 			font-size: 1.375rem;
@@ -109,7 +125,18 @@
 		.detail {
 			max-width: 36ch;
 			font-size: 0.9375rem;
-			margin-top: 0.25rem;
+			line-height: 1.35;
+			margin-top: 0.125rem;
+		}
+		.compact {
+			column-gap: 0.625rem;
+		}
+		.compact .temp {
+			font-size: 2rem;
+			margin: 0;
+		}
+		.compact .detail {
+			display: none;
 		}
 	}
 	@media (max-height: 700px) and (min-width: 900px) {

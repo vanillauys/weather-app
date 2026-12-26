@@ -9,7 +9,7 @@ const TILE_SIZE = 256;
 const EQUATOR_M_PER_PX = 156543.03;
 const MAX_CACHED = 200;
 
-const cache = new Map<number, Promise<Uint8Array<ArrayBuffer>>>();
+const cache = new Map<Place['id'], Promise<Uint8Array<ArrayBuffer>>>();
 
 /** The gzipped relief of a place. See terrain-format.ts for the layout. */
 export function getTerrain(place: Place): Promise<Uint8Array<ArrayBuffer>> {
@@ -49,10 +49,12 @@ async function buildTerrain(place: Place): Promise<Uint8Array<ArrayBuffer>> {
 
 /** Read a square of elevations, in metres, with the place at the centre. */
 async function sampleHeights(place: Place): Promise<Float32Array> {
-	const cos = Math.cos((place.lat * Math.PI) / 180);
+	// The web map has no tiles near the poles.
+	const lat = Math.min(84.9, Math.max(-84.9, place.lat));
+	const cos = Math.cos((lat * Math.PI) / 180);
 	const zoom = Math.max(0, Math.min(13, Math.round(Math.log2((EQUATOR_M_PER_PX * cos) / 65))));
 	const world = 2 ** zoom * TILE_SIZE;
-	const sin = Math.sin((place.lat * Math.PI) / 180);
+	const sin = Math.sin((lat * Math.PI) / 180);
 	const centreX = ((place.lon + 180) / 360) * world;
 	const centreY = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
 	const radiusPx = RADIUS_M / ((EQUATOR_M_PER_PX * cos) / 2 ** zoom);

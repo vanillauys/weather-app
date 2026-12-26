@@ -4,7 +4,7 @@
 	import { getStation } from '$lib/state/station.svelte';
 	import { airName, sentenceCase, visibility, windSentence } from '$lib/weather/describe';
 	import { compass, fmtDayLong, fmtTime, fmtWeekday } from '$lib/weather/format';
-	import { moonPhase, sunTimes } from '$lib/weather/sun';
+	import { moonPhase, moonTimes, sunTimes } from '$lib/weather/sun';
 
 	const station = getStation();
 	const report = $derived(station.report);
@@ -12,6 +12,18 @@
 	const tz = $derived(report.timezoneOffsetSeconds);
 	const sun = $derived(sunTimes(report.place, station.ms, tz));
 	const moon = $derived(moonPhase(station.ms));
+	const moonPath = $derived.by(() => {
+		const { moonriseMs, moonsetMs } = moonTimes(report.place, station.ms, tz);
+		const events = [
+			{ name: 'rises', ms: moonriseMs },
+			{ name: 'sets', ms: moonsetMs }
+		];
+		return events
+			.flatMap(({ name, ms }) => (ms === null ? [] : { name, ms }))
+			.sort((a, b) => a.ms - b.ms)
+			.map(({ name, ms }) => `, ${name} at ${fmtTime(ms, tz)}`)
+			.join('');
+	});
 
 	const low = $derived(Math.min(...report.daily.map((day) => day.minC)));
 	const high = $derived(Math.max(...report.daily.map((day) => day.maxC)));
@@ -115,7 +127,7 @@
 			</div>
 			<div>
 				<dt>Moon</dt>
-				<dd><b>{moon.name}</b> {moon.litPercent}% lit</dd>
+				<dd><b>{moon.name}</b> {moon.litPercent}% lit{moonPath}</dd>
 			</div>
 			{#if report.air}
 				<div>

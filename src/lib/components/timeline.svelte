@@ -410,21 +410,31 @@
 	.hint {
 		margin-left: auto;
 	}
+	/* On a phone, the days use the full width and the film button stands beside the chart. */
 	@media (max-width: 899px) {
 		.timeline {
-			grid-template-columns: minmax(0, 1fr);
+			gap: 0 0.875rem;
+			grid-template-areas:
+				'days days'
+				'play chart'
+				'key key';
+		}
+		.track {
+			display: contents;
 		}
 		.play {
-			position: absolute;
-			right: 1.25rem;
-			bottom: calc(100% + 0.75rem);
+			grid-area: play;
 			width: 3.25rem;
 			height: 3.25rem;
 		}
+		.key {
+			grid-area: key;
+		}
 		.days {
+			grid-area: days;
 			display: flex;
 			height: auto;
-			margin-bottom: 0.5rem;
+			margin-bottom: 0.25rem;
 		}
 		.days li {
 			position: static;
@@ -440,6 +450,7 @@
 			min-height: 4rem;
 		}
 		.chart {
+			grid-area: chart;
 			height: 4.75rem;
 		}
 		.hint {

@@ -91,6 +91,7 @@ uniform float uLush;
 uniform vec3 uCity;
 uniform vec2 uWind;
 uniform float uWindSpeed;
+uniform float uCloudFade;
 
 float heightAt(vec2 xz) { return fieldAt(xz).r; }
 
@@ -190,6 +191,8 @@ void main() {
 		float fresnel = .03 + .7 * pow(1. - max(dot(wn, view), 0.), 5.);
 		seen = mix(seen, mix(uSkyLow, uSkyTop, .35), fresnel);
 		float glint = pow(max(dot(wn, normalize(uLightDir + view)), 0.), 260.);
+		// From above, a high sun would turn all of the sea white.
+		glint *= smoothstep(.14, 1., uCloudFade);
 		seen += uLight * glint * 1.6 * shade * step(.0, uLightDir.y);
 		float surf = smoothstep(2.6, .7, f.b) * smoothstep(.42, .75, noise2(xz * 60. + t * .4) + .25 * sin(f.b * 3.2 - uTime * .9));
 		float caps = smoothstep(.72, .86, c) * smoothstep(.35, .9, uWindSpeed);
@@ -323,7 +326,7 @@ export interface ReliefModel {
 export function createRelief(
 	uniforms: Uniforms,
 	accent: Vector3,
-	detail: { cells: number; shadowSteps: number }
+	detail: { cells: number; shadowSteps: number; letter: number }
 ): ReliefModel {
 	const group = new Group();
 
@@ -358,7 +361,7 @@ export function createRelief(
 	bezel.rotation.x = -Math.PI / 2;
 	bezel.position.y = -BASE;
 
-	const letterShape = new PlaneGeometry(0.13, 0.13).rotateX(-Math.PI / 2);
+	const letterShape = new PlaneGeometry(detail.letter, detail.letter).rotateX(-Math.PI / 2);
 	const letters = [...'NESW'].map((letter, i) => {
 		const material = bezelInk.clone();
 		material.map = letterTexture(letter);

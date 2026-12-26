@@ -10,6 +10,8 @@
 
 	const SITE = 'vanillauys weather';
 	const place = $derived(report.place);
+	// The address gives the name of such a place, so a search engine must not index it.
+	const pinned = $derived(typeof place.id === 'string');
 	const origin = $derived(page.url.origin);
 	const url = $derived(origin + placePath(place));
 	const title = $derived(
@@ -26,7 +28,7 @@
 			'@type': 'Place',
 			'@id': `${url}#place`,
 			name: place.name,
-			sameAs: `https://www.geonames.org/${place.id}`,
+			sameAs: pinned ? undefined : `https://www.geonames.org/${place.id}`,
 			geo: {
 				'@type': 'GeoCoordinates',
 				latitude: place.lat,
@@ -102,7 +104,7 @@
 	<meta name="description" content={description} />
 	<link rel="canonical" href={url} />
 	<meta name="theme-color" content={themeColor} />
-	<meta name="robots" content="index, follow, max-image-preview:large" />
+	<meta name="robots" content={pinned ? 'noindex, follow' : 'index, follow, max-image-preview:large'} />
 	<meta name="geo.position" content={`${place.lat};${place.lon}`} />
 	<meta name="geo.placename" content={placeLabel(place)} />
 

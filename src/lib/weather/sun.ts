@@ -29,6 +29,16 @@ export function sunTimes(
 	};
 }
 
+/** Null when the moon does not rise or set on that local day. */
+export function moonTimes(
+	place: Place,
+	epochMs: number,
+	offsetSeconds: number
+): { moonriseMs: number | null; moonsetMs: number | null } {
+	const times = SunCalc.getMoonTimes(new Date(epochMs), place.lat, place.lon, offsetSeconds / 60);
+	return { moonriseMs: times.rise?.getTime() ?? null, moonsetMs: times.set?.getTime() ?? null };
+}
+
 const PHASES = [
 	'New moon',
 	'Waxing crescent',

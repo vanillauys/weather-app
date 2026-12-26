@@ -15,8 +15,8 @@ import {
 	Vector3
 } from 'three';
 import type { Place } from '$lib/entities/weather';
-import { sunAt, type SkyPosition } from '$lib/weather/sun';
-import { DAY_MS } from '$lib/weather/timeline';
+import { moonAt, sunAt, type SkyPosition } from '$lib/weather/sun';
+import { DAY_MS, HOUR_MS } from '$lib/weather/timeline';
 import { FULLSCREEN_VERTEX, fullscreenGeometry } from './clouds';
 import { FIELD, HASH, OKLAB } from './glsl';
 import type { Uniforms } from './relief';
@@ -90,34 +90,71 @@ export interface Luminaries {
 	group: Group;
 	/** Draw the path of the sun for one local day. */
 	setDay(place: Place, startMs: number): void;
+	/** Draw the path of the moon around a moment. */
+	setMoon(place: Place, ms: number): void;
 	update(sun: Vector3, moon: Vector3, camera: Vector3, cloudCover: number, darkInk: boolean): void;
+}
+
+const PATH_SAMPLES = 144;
+/** The moon needs this time to come back to the same part of the sky. */
+const LUNAR_DAY_MS = 24.84 * HOUR_MS;
+
+/** A path through the sky. It fades out below the horizon. */
+function createPath(uInk: { value: Vector3 }, dashes: number) {
+	const geometry = new BufferGeometry();
+	const position = new BufferAttribute(new Float32Array((PATH_SAMPLES + 1) * 3), 3);
+	const along = Float32Array.from({ length: PATH_SAMPLES + 1 }, (_, i) => i / PATH_SAMPLES);
+	geometry.setAttribute('position', position);
+	geometry.setAttribute('aAlong', new BufferAttribute(along, 1));
+	const uOpacity = { value: 0 };
+	const line = new Line(
+		geometry,
+		new ShaderMaterial({
+			uniforms: { uInk, uOpacity, uDashes: { value: dashes } },
+			transparent: true,
+			depthWrite: false,
+			vertexShader: /* glsl */ `
+				attribute float aAlong;
+				varying float vUp;
+				varying float vAlong;
+				void main() {
+					vUp = smoothstep(-.14, .02, position.y);
+					vAlong = aAlong;
+					gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
+				}`,
+			fragmentShader: /* glsl */ `
+				varying float vUp;
+				varying float vAlong;
+				uniform vec3 uInk;
+				uniform float uOpacity;
+				uniform float uDashes;
+				void main() {
+					if (fract(vAlong * uDashes) > .55) discard;
+					gl_FragColor = vec4(uInk, uOpacity * vUp);
+				}`
+		})
+	);
+	line.frustumCulled = false;
+	const point = new Vector3();
+	return {
+		line,
+		uOpacity,
+		trace(at: (share: number) => SkyPosition) {
+			for (let i = 0; i <= PATH_SAMPLES; i++) {
+				onOrbit(direction(at(i / PATH_SAMPLES), point), point);
+				position.setXYZ(i, point.x, point.y, point.z);
+			}
+			position.needsUpdate = true;
+		}
+	};
 }
 
 export function createLuminaries(uniforms: Uniforms): Luminaries {
 	const group = new Group();
 
-	const SAMPLES = 144;
-	const path = new BufferGeometry();
-	path.setAttribute('position', new BufferAttribute(new Float32Array((SAMPLES + 1) * 3), 3));
-	// The path fades out below the horizon.
 	const uInk = { value: new Vector3() };
-	const pathInk = new ShaderMaterial({
-		uniforms: { uInk, uOpacity: { value: 0 } },
-		transparent: true,
-		depthWrite: false,
-		vertexShader: /* glsl */ `
-			varying float vUp;
-			void main() {
-				vUp = smoothstep(-.14, .02, position.y);
-				gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
-			}`,
-		fragmentShader: /* glsl */ `
-			varying float vUp;
-			uniform vec3 uInk;
-			uniform float uOpacity;
-			void main() { gl_FragColor = vec4(uInk, uOpacity * vUp); }`
-	});
-	const line = new Line(path, pathInk);
+	const sunPath = createPath(uInk, 0);
+	const moonPath = createPath(uInk, 90);
 	const hours = new BufferGeometry();
 	hours.setAttribute('position', new BufferAttribute(new Float32Array(24 * 3), 3));
 	const hourInk = new ShaderMaterial({
@@ -138,7 +175,7 @@ export function createLuminaries(uniforms: Uniforms): Luminaries {
 			}`
 	});
 	const dots = new Points(hours, hourInk);
-	line.frustumCulled = dots.frustumCulled = false;
+	dots.frustumCulled = false;
 
 	const sunMaterial = new ShaderMaterial({
 		uniforms: { uLight: uniforms.uLight, uVeil: { value: 1 }, uUp: { value: 1 } },
@@ -168,7 +205,7 @@ export function createLuminaries(uniforms: Uniforms): Luminaries {
 	const sunMesh = new Mesh(new PlaneGeometry(0.92, 0.92), sunMaterial);
 
 	const moonMaterial = new ShaderMaterial({
-		uniforms: { uSun: { value: new Vector3() }, uAlpha: { value: 0 } },
+		uniforms: { uSun: { value: new Vector3() }, uDark: { value: 0 } },
 		transparent: true,
 		vertexShader: /* glsl */ `
 			varying vec3 vNormal2;
@@ -180,27 +217,27 @@ export function createLuminaries(uniforms: Uniforms): Luminaries {
 			${HASH}
 			varying vec3 vNormal2;
 			uniform vec3 uSun;
-			uniform float uAlpha;
+			uniform float uDark;
 			void main() {
 				float lit = smoothstep(-.05, .3, dot(vNormal2, uSun));
 				float seas = noise2(vNormal2.xy * 4. + 7.) * .3 + noise2(vNormal2.yz * 9.) * .12;
 				vec3 colour = vec3(.98, .95, .87) * (1. - seas) * (lit * 1.1 + .035);
-				gl_FragColor = vec4(colour, uAlpha * max(lit, .55));
+				// By day, only the lit part of the moon shows.
+				gl_FragColor = vec4(colour, mix(lit, max(lit, .55), uDark));
 			}`
 	});
 	const moonMesh = new Mesh(new SphereGeometry(0.04, 32, 24), moonMaterial);
-	group.add(line, dots, sunMesh, moonMesh);
+	group.add(sunPath.line, moonPath.line, dots, sunMesh, moonMesh);
 
 	const point = new Vector3();
 	return {
 		group,
+		setMoon(place, ms) {
+			// The gap between the two ends is far from the moon.
+			moonPath.trace((share) => moonAt(place, ms + (share - 0.5) * LUNAR_DAY_MS));
+		},
 		setDay(place, startMs) {
-			const line3 = path.getAttribute('position');
-			for (let i = 0; i <= SAMPLES; i++) {
-				onOrbit(direction(sunAt(place, startMs + (i / SAMPLES) * DAY_MS), point), point);
-				line3.setXYZ(i, point.x, point.y, point.z);
-			}
-			line3.needsUpdate = true;
+			sunPath.trace((share) => sunAt(place, startMs + share * DAY_MS));
 			const dot3 = hours.getAttribute('position');
 			for (let hour = 0; hour < 24; hour++) {
 				onOrbit(direction(sunAt(place, startMs + (hour / 24) * DAY_MS), point), point);
@@ -225,12 +262,12 @@ export function createLuminaries(uniforms: Uniforms): Luminaries {
 				.copy(view)
 				.multiplyScalar(-elongation)
 				.addScaledVector(side, Math.sqrt(Math.max(0, 1 - elongation * elongation)));
-			const dark = Math.min(1, Math.max(0, (0.12 - sun.y) / 0.2));
-			moonMaterial.uniforms.uAlpha.value = dark * (moon.y > -0.03 ? 1 : 0);
-			moonMesh.visible = moonMaterial.uniforms.uAlpha.value > 0;
+			moonMaterial.uniforms.uDark.value = Math.min(1, Math.max(0, (0.12 - sun.y) / 0.2));
+			moonMesh.visible = moon.y > -0.03;
 			const ink = darkInk ? 0.03 : 0.95;
 			uInk.value.set(ink, ink, ink);
-			pathInk.uniforms.uOpacity.value = darkInk ? 0.4 : 0.34;
+			sunPath.uOpacity.value = darkInk ? 0.4 : 0.34;
+			moonPath.uOpacity.value = darkInk ? 0.55 : 0.6;
 		}
 	};
 }

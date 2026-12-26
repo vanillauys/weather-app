@@ -1,6 +1,6 @@
 import type { AirQuality, Conditions, Place, WeatherReport } from '$lib/entities/weather';
 import { compass, fmtDay, fmtOffset, fmtTime, fmtWeekday } from './format';
-import { moonPhase, sunTimes } from './sun';
+import { moonPhase, moonTimes, sunTimes } from './sun';
 import { localDays } from './timeline';
 
 // Plain sentences about the weather. The page, the metadata, the Markdown
@@ -11,7 +11,7 @@ export function placeLabel(place: Place): string {
 }
 
 /** "Western Cape, South Africa", without a repeat of the name. */
-export function placeContext(place: Place): string {
+export function placeContext(place: Pick<Place, 'name' | 'region' | 'country'>): string {
 	return [place.region, place.country]
 		.filter((part, i, all) => part && part !== place.name && all.indexOf(part) === i)
 		.join(', ');
@@ -61,6 +61,7 @@ export function airName(air: AirQuality): string {
 export function reportMarkdown(report: WeatherReport, pageUrl: string): string {
 	const { place, current, timezoneOffsetSeconds: tz } = report;
 	const { sunriseMs, sunsetMs } = sunTimes(place, report.fetchedAtEpochMs, tz);
+	const { moonriseMs, moonsetMs } = moonTimes(place, report.fetchedAtEpochMs, tz);
 	const moon = moonPhase(report.fetchedAtEpochMs);
 	const deg = (value: number) => `${Math.round(value)}°C`;
 	const time = (ms: number | null) => (ms === null ? 'none today' : fmtTime(ms, tz));
@@ -87,6 +88,8 @@ export function reportMarkdown(report: WeatherReport, pageUrl: string): string {
 		`- Sunrise: ${time(sunriseMs)}`,
 		`- Sunset: ${time(sunsetMs)}`,
 		`- Moon: ${moon.name}, ${moon.litPercent}% lit`,
+		`- Moonrise: ${time(moonriseMs)}`,
+		`- Moonset: ${time(moonsetMs)}`,
 		''
 	];
 

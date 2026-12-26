@@ -31,6 +31,7 @@ import { buildField, flatField, type Field } from './field';
 import { createRelief, type Uniforms } from './relief';
 
 export interface StageMoment {
+	ms: number;
 	place: Place;
 	conditions: Conditions;
 	sky: Sky;
@@ -46,11 +47,17 @@ export interface StageFrame {
 	x: number;
 	y: number;
 	diameter: number;
+	/** How much higher the camera stands than normal, in radians. */
+	tilt: number;
 }
 
 const FOV = 24;
 const HALF_FOV = Math.tan((FOV * Math.PI) / 360);
 const TURN = Math.PI * 2;
+const BASE_TILT = 0.36;
+/** The camera looks down from exactly above. */
+const TOP = Math.PI / 2 - 0.002;
+const MAX_ZOOM = 4;
 const ACCENT = new Vector3(0.93, 0.13, 0.03);
 
 // The values that follow the weather. Each frame moves them to the target.
@@ -125,13 +132,16 @@ export class Stage {
 
 	private width = 1;
 	private height = 1;
-	private frameBox: StageFrame = { x: 0, y: 0, diameter: 1 };
-	/** Values that GSAP or a drag moves. */
-	private readonly view = { yaw: 0.5, turn: 0, pitch: 0, plan: 0, scale: 0.86 };
+	private frameBox: StageFrame = { x: 0, y: 0, diameter: 1, tilt: 0 };
+	/** Values that GSAP or a drag moves. The camera looks at the ground at (x, z). */
+	private readonly view = { yaw: 0.5, pitch: 0, plan: 0, scale: 0.86, zoom: 1, x: 0, z: 0 };
 	private yawTarget = 0.5;
 	private pitchTarget = 0;
 	private sway = 0;
 	private cameraYaw = 0;
+	private exploring = false;
+	/** 0 is a view from the side. 1 is a map: the camera looks from above. */
+	flat = 0;
 
 	private running = false;
 	private moving = true;
@@ -213,7 +223,8 @@ export class Stage {
 
 		this.relief = createRelief(this.uniforms, ACCENT, {
 			cells: small ? 224 : 320,
-			shadowSteps: small ? 14 : 22
+			shadowSteps: small ? 14 : 22,
+			letter: small ? 0.17 : 0.13
 		});
 		this.luminaries = createLuminaries(this.uniforms);
 		this.rain = createPrecipitation(this.uniforms, small ? 2600 : 5200, false);
@@ -294,12 +305,74 @@ export class Stage {
 		// The hand of the user wins against the turn of rise().
 		gsap.killTweensOf(this, 'yawTarget');
 		this.yawTarget += yaw;
-		this.pitchTarget = gsap.utils.clamp(-0.16, 0.62, this.pitchTarget + pitch);
-		if (!this.moving) {
-			this.view.yaw = this.yawTarget;
-			this.view.pitch = this.pitchTarget;
-			this.invalidate();
-		}
+		const highest = this.exploring ? this.pitchRoom : 0.62;
+		this.pitchTarget = gsap.utils.clamp(-0.16, highest, this.pitchTarget + pitch);
+		this.invalidate();
+	}
+
+	/** In the map mode, the user can look from above, zoom, and move the model. */
+	setExploring(exploring: boolean) {
+		if (exploring === this.exploring) return;
+		this.exploring = exploring;
+		if (exploring) return;
+		this.pitchTarget = 0;
+		this.glide({ zoom: 1, x: 0, z: 0 });
+	}
+
+	zoomBy(ratio: number) {
+		this.glide({ zoom: gsap.utils.clamp(1, MAX_ZOOM, this.view.zoom * ratio) });
+	}
+
+	/** Look from above with north up, or from the side. */
+	lookFromAbove(above: boolean) {
+		gsap.killTweensOf(this, 'yawTarget');
+		if (above) this.yawTarget = Math.round(this.yawTarget / TURN) * TURN;
+		this.pitchTarget = above ? this.pitchRoom : 0;
+		this.invalidate();
+	}
+
+	/** Follow two fingers. The ground at (x, y) between them stays below them. */
+	pinch(ratio: number, twist: number, x: number, y: number, dx: number, dy: number) {
+		const { view, frameBox } = this;
+		gsap.killTweensOf(this, 'yawTarget');
+		gsap.killTweensOf(view, 'zoom,x,z');
+		const before = this.groundPerPixel;
+		view.zoom = gsap.utils.clamp(1, MAX_ZOOM, view.zoom * ratio);
+		const after = this.groundPerPixel;
+		// A low camera sees the ground compressed.
+		const depth = 1 / Math.max(0.35, Math.sin(this.tilt));
+		const right = (x - frameBox.x) * (before - after) - dx * after;
+		const near = ((y - frameBox.y) * (before - after) - dy * after) * depth;
+		view.x += right * Math.cos(this.cameraYaw) + near * Math.sin(this.cameraYaw);
+		view.z += near * Math.cos(this.cameraYaw) - right * Math.sin(this.cameraYaw);
+		this.yawTarget += twist;
+		view.yaw += twist;
+		this.invalidate();
+	}
+
+	private glide(to: gsap.TweenVars) {
+		gsap.to(this.view, {
+			...to,
+			duration: this.moving ? 0.6 : 0,
+			ease: 'power3.out',
+			overwrite: 'auto',
+			onUpdate: () => this.invalidate()
+		});
+		this.invalidate();
+	}
+
+	private get groundPerPixel(): number {
+		return 2 / (this.frameBox.diameter * this.view.scale * this.view.zoom);
+	}
+
+	/** The angle of the camera above the ground, without the scroll of the page. */
+	private get tilt(): number {
+		return Math.min(TOP, TOP - this.pitchRoom + this.view.pitch);
+	}
+
+	/** The pitch that puts the camera exactly above the model. */
+	private get pitchRoom(): number {
+		return TOP - BASE_TILT - this.frameBox.tilt + (this.blend?.coverage ?? 0) * 0.1;
 	}
 
 	/** The compass direction that the camera faces, in degrees. */
@@ -314,6 +387,7 @@ export class Stage {
 			this.dayStartMs = moment.dayStartMs;
 			this.luminaries.setDay(moment.place, moment.dayStartMs);
 		}
+		this.luminaries.setMoon(moment.place, moment.ms);
 		if (first || !this.moving) this.follow(1);
 		this.invalidate();
 	}
@@ -332,8 +406,8 @@ export class Stage {
 		this.settleWithoutMotion();
 	}
 
-	/** Raise the relief of the place that setMoment gave. */
-	rise(relief: Relief, population: number) {
+	/** Raise the relief of the place that setMoment gave. Null people means no town lights. */
+	rise(relief: Relief, population: number | null) {
 		const field = buildField(relief);
 		const old = this.field;
 		const { uFieldB, uSink, uRise } = this.uniforms;
@@ -356,10 +430,10 @@ export class Stage {
 				this.uniforms.uMinKm.value = field.minKm;
 				this.uniforms.uRangeKm.value = field.rangeKm;
 				this.uniforms.uContourKm.value = field.contourKm;
-				const size = Math.log10(Math.max(1, population / 4000));
+				const size = Math.log10(Math.max(1, (population ?? 0) / 4000));
 				(this.uniforms.uCity.value as Vector2).set(
 					gsap.utils.clamp(0.07, 0.72, 0.09 + size * 0.19),
-					gsap.utils.clamp(0.4, 0.85, 0.42 + size * 0.14)
+					population === null ? 0 : gsap.utils.clamp(0.4, 0.85, 0.42 + size * 0.14)
 				);
 				pin.position.y = field.centreY;
 			}, 0)
@@ -501,17 +575,18 @@ export class Stage {
 	}
 
 	private draw(dt: number) {
-		const { blend, uniforms, view } = this;
+		const { blend, uniforms } = this;
 		if (!blend || !this.moment) return;
 
+		this.placeCamera(dt);
 		uniforms.uTime.value = this.time;
 		uniforms.uFrame.value = this.moving ? (uniforms.uFrame.value + 1) % 64 : 0;
 		uniforms.uCoverage.value = blend.coverage;
 		uniforms.uCloudBase.value = blend.cloudBase;
 		uniforms.uCloudTop.value = blend.cloudTop;
 		uniforms.uCloudDensity.value = blend.cloudDensity;
-		uniforms.uCloudFade.value = 1 - view.plan * 0.86;
-		uniforms.uFog.value = blend.fog * (1 - view.plan * 0.7);
+		uniforms.uCloudFade.value = 1 - this.flat * 0.86;
+		uniforms.uFog.value = blend.fog * (1 - this.flat * 0.7);
 		uniforms.uNight.value = blend.night;
 		uniforms.uStars.value = blend.stars;
 		uniforms.uWet.value = blend.wet;
@@ -519,7 +594,7 @@ export class Stage {
 		uniforms.uFreezeKm.value = blend.freezeKm;
 		uniforms.uLush.value = blend.lush;
 		uniforms.uWindSpeed.value = blend.wind;
-		uniforms.uContour.value = 0.17 + view.plan * 0.33;
+		uniforms.uContour.value = 0.17 + this.flat * 0.33;
 		uniforms.uSkyTop.value.set(...toLinear(this.colours.uLabTop.toArray()));
 		uniforms.uSkyLow.value.set(...toLinear(this.colours.uLabLow.toArray()));
 		(uniforms.uDrift.value as Vector2).addScaledVector(this.windDir, dt * (0.006 + blend.wind * 0.075));
@@ -539,8 +614,6 @@ export class Stage {
 		uniforms.uFlash.value.w = this.flash.glow;
 		this.bolt.setGlow(this.flash.glow);
 
-		this.placeCamera(dt);
-
 		const { relief, luminaries } = this;
 		relief.windMarker.rotation.y = -Math.atan2(-this.windDir.x, this.windDir.y);
 		relief.windMarker.visible = blend.wind > 0.02;
@@ -549,7 +622,7 @@ export class Stage {
 		relief.bezelInk.color.setRGB(ink, ink, ink * 1.1);
 		for (const letter of relief.letters) letter.rotation.y = this.cameraYaw;
 		luminaries.update(this.sunDir, this.moonDir, this.camera.position, blend.coverage, this.moment.darkInk);
-		luminaries.group.visible = view.plan < 0.6;
+		luminaries.group.visible = this.flat < 0.6;
 
 		const sunPoint = this.project(onOrbit(this.sunDir, new Vector3()));
 		uniforms.uSunScreen.value.set(
@@ -571,23 +644,36 @@ export class Stage {
 			const k = 1 - Math.exp(-dt * 7);
 			view.yaw += (this.yawTarget - view.yaw) * k;
 			view.pitch += (this.pitchTarget - view.pitch) * k;
-			this.sway = Math.sin(this.time * 0.13) * 0.09;
+			const sway = this.exploring ? 0 : Math.sin(this.time * 0.13) * 0.09;
+			this.sway += (sway - this.sway) * k;
+		} else {
+			view.yaw = this.yawTarget;
+			view.pitch = this.pitchTarget;
+		}
+		// The point that the camera looks at stays on the model.
+		const reach = Math.hypot(view.x, view.z);
+		const limit = 1 - 1 / view.zoom;
+		if (reach > limit) {
+			view.x *= limit / reach;
+			view.z *= limit / reach;
 		}
 		const plan = smooth(view.plan);
-		const cloudy = this.blend?.coverage ?? 0;
-		const pitch = lerp(0.36 - cloudy * 0.1 + view.pitch, Math.PI / 2 - 0.002, plan);
+		const { tilt } = this;
+		this.flat = Math.max(plan, smooth(gsap.utils.clamp(0, 1, (tilt - 1.15) / 0.35)));
+		const pitch = lerp(tilt, TOP, plan);
 		const northUp = Math.round(view.yaw / TURN) * TURN;
 		const yaw = lerp(view.yaw + this.sway * (1 - plan), northUp, plan);
 		this.cameraYaw = yaw;
-		const distance = this.height / (HALF_FOV * Math.max(1, frameBox.diameter * view.scale));
+		const distance =
+			this.height / (HALF_FOV * Math.max(1, frameBox.diameter * view.scale * view.zoom));
 		const targetY = lerp(0.02, 0, plan);
 		camera.position.set(
-			Math.sin(yaw) * Math.cos(pitch) * distance,
+			view.x + Math.sin(yaw) * Math.cos(pitch) * distance,
 			targetY + Math.sin(pitch) * distance,
-			Math.cos(yaw) * Math.cos(pitch) * distance
+			view.z + Math.cos(yaw) * Math.cos(pitch) * distance
 		);
 		camera.up.set(0, 1, 0);
-		camera.lookAt(0, targetY, 0);
+		camera.lookAt(view.x, targetY, view.z);
 		camera.near = Math.max(0.1, distance - 2.5);
 		camera.far = distance + 2.5;
 		camera.setViewOffset(
@@ -609,6 +695,17 @@ export class Stage {
 	project(point: Vector3): Vector3 {
 		point.project(this.camera);
 		return point.set((point.x * 0.5 + 0.5) * this.width, (0.5 - point.y * 0.5) * this.height, point.z);
+	}
+
+	/** The sun, the moon, or the point where one of them will rise, in CSS pixels. */
+	bodyAt(body: 'sun' | 'moon', rise: SkyPosition | null): Vector3 {
+		const now = body === 'sun' ? this.sunDir : this.moonDir;
+		return this.project(onOrbit(rise ? direction(rise) : now, new Vector3()));
+	}
+
+	/** The four compass letters in the page. */
+	get letters(): Vector3[] {
+		return this.relief.letters.map((letter) => this.project(letter.position.clone()));
 	}
 
 	/** The highest point of the relief in the page. */

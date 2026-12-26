@@ -28,7 +28,8 @@ const slugParameter = {
 	name: 'place',
 	in: 'path',
 	required: true,
-	description: 'The slug of a place, or its GeoNames id.',
+	description:
+		'The slug of a place, or its GeoNames id. For any other position: a name, "@", the latitude, a comma, and the longitude, for example "eiffel-tower@48.858,2.294".',
 	schema: { type: 'string' },
 	example: HOME.slug
 };
@@ -44,18 +45,18 @@ export const GET: RequestHandler = ({ url, setHeaders }) => {
 		info: {
 			title: 'vanillauys weather',
 			version: '1.0.0',
-			description: 'Live weather and forecasts for any town. No key is necessary.'
+			description: 'Live weather and forecasts for any place. No key is necessary.'
 		},
 		servers: [{ url: url.origin }],
 		paths: {
 			'/api/places': {
 				get: {
 					operationId: 'searchPlaces',
-					summary: 'Search for a town by its name',
+					summary: 'Search for a town, a park, or a mountain. A region or a country can follow the name.',
 					parameters: [
 						{ name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 2 } }
 					],
-					responses: reply('Up to 8 towns, best match first.', {
+					responses: reply('Up to 8 places, best match first.', {
 						type: 'object',
 						properties: { places: { type: 'array', items: ref('Place') } }
 					})
@@ -80,7 +81,7 @@ export const GET: RequestHandler = ({ url, setHeaders }) => {
 			'/api/weather/{place}': {
 				get: {
 					operationId: 'getWeather',
-					summary: 'Get the current weather and the forecast of a town',
+					summary: 'Get the current weather and the forecast of a place',
 					parameters: [slugParameter],
 					responses: {
 						...reply('The weather report.', ref('WeatherReport')),
@@ -107,8 +108,12 @@ export const GET: RequestHandler = ({ url, setHeaders }) => {
 				Place: {
 					type: 'object',
 					properties: {
-						id: { type: 'integer', description: 'The GeoNames id.' },
+						id: {
+							type: ['integer', 'string'],
+							description: 'The GeoNames id, or the slug if GeoNames does not have the place.'
+						},
 						slug: string,
+						kind: { ...string, description: 'For example "town", "park", or "mountain".' },
 						name: string,
 						region: string,
 						country: string,

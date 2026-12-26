@@ -22,6 +22,7 @@ export const FEATURED: Place[] = RECORDS.map(
 	([id, name, region, country, countryCode, lat, lon, elevationM, population]) => ({
 		id,
 		slug: placeSlug(name, id),
+		kind: 'town',
 		name,
 		region,
 		country,

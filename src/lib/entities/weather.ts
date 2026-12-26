@@ -10,11 +10,14 @@ export type WeatherKind =
 	| 'snow'
 	| 'thunder';
 
-/** A place on the map. The id is the GeoNames id, so it stays stable. */
+/** A place on the map. */
 export interface Place {
-	id: number;
+	/** The GeoNames id. A place that GeoNames does not have uses its slug. */
+	id: number | string;
 	/** The path segment of the place page, e.g. "robertson-3362349". */
 	slug: string;
+	/** What the place is: "town", "park", "mountain", and more. */
+	kind: string;
 	name: string;
 	region: string;
 	country: string;

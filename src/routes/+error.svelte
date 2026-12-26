@@ -5,7 +5,7 @@
 	const title = $derived(missing ? 'This place is not on the map' : 'The weather does not answer');
 	const description = $derived(
 		missing
-			? 'No town has this address. The home page shows Cape Town, and the search finds other towns.'
+			? 'No place has this address. The home page shows Cape Town, and the search finds other places.'
 			: 'The weather service has a problem at this moment. Try again in a minute.'
 	);
 </script>
