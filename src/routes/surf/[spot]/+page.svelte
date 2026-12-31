@@ -104,7 +104,7 @@
 {/snippet}
 
 <!-- A wide screen shows the picture above the chart, and the text at the side. A phone shows one column. -->
-<main class="flex flex-col lg:grid lg:h-dvh lg:min-h-220 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-4 lg:p-4">
+<main class="flex flex-col lg:grid lg:h-dvh lg:min-h-236 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-4 lg:p-4">
 	<!-- A swipe goes to the next beach. The arrow buttons do the same. -->
 	<div
 		class="h-108 lg:h-full"

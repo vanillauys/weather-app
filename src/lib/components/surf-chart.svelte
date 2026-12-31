@@ -34,6 +34,9 @@
 	let width = $state(0);
 	/** The width of one hour. */
 	const cell = $derived(width / hours.length);
+	/** The selected hour, and each third hour that has space next to it. */
+	const labelled = (ms: number, i: number) =>
+		i === index || (Number(time(ms).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1);
 	const middle = (ms: number) => ((ms - hours[0].ms) / HOUR_MS + 0.5) * cell;
 
 	const WAVES = 92;
@@ -44,6 +47,14 @@
 		hours.reduce((best, hour, i) => (hour.heightM > hours[best].heightM ? i : best), 0)
 	);
 
+	/** All the days have one scale, with space for a number above the strongest gust. */
+	const topKmh = $derived(
+		1.35 *
+			Math.max(...view.days.flatMap((day) => day.hours.map((ms) => surfAt(forecast, ms).gustKmh)))
+	);
+	const windiest = $derived(
+		hours.reduce((best, hour, i) => (hour.gustKmh > hours[best].gustKmh ? i : best), 0)
+	);
 	const stateOf = ({ windDeg, windKmh }: SurfHour) => windState(windDeg, windKmh, spot.facingDeg);
 	/** The hours next to each other with the same wind are one band. */
 	const winds = $derived.by(() => {
@@ -63,11 +74,11 @@
 		'strong, out to sea': 'Strong, out to sea'
 	};
 
-	const TIDE = 74;
+	const TIDE = 94;
 	const tide = $derived.by(() => {
 		const levels = forecast.map((hour) => hour.tideM);
 		const [low, high] = [Math.min(...levels), Math.max(...levels)];
-		const y = (tideM: number) => 24 + (1 - (tideM - low) / (high - low)) * (TIDE - 32);
+		const y = (tideM: number) => 24 + (1 - (tideM - low) / (high - low)) * (TIDE - 52);
 		const [first, last] = [hours[0].ms, hours.at(-1)!.ms];
 		const points = forecast
 			.filter(({ ms }) => ms >= first - HOUR_MS && ms <= last + HOUR_MS)
@@ -92,7 +103,7 @@
 
 <!-- One hour is one column through the three rows. The full chart is the slider for the time. -->
 <div
-	class="chart relative min-h-86.75 cursor-ew-resize touch-pan-y tabular-nums select-none"
+	class="chart relative min-h-105.75 cursor-ew-resize touch-pan-y tabular-nums select-none"
 	bind:clientWidth={width}
 	{@attach slideHours(view)}
 >
@@ -140,8 +151,16 @@
 				{/if}
 			</div>
 
-			<h3 class="mt-4">Wind, km/h</h3>
-			<div class="relative mt-1.5 h-13">
+			<div class="mt-4 flex items-center justify-between">
+				<h3>Wind, km/h</h3>
+				<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+					<i class="size-2.5 rounded-xs bg-foreground/75"></i>Average
+					<b class="w-5 text-sm leading-4 text-foreground">{Math.round(now.windKmh)}</b>
+					<i class="ml-1.5 size-2.5 rounded-xs bg-foreground/25"></i>Gusts
+					<b class="w-5 text-sm leading-4 text-foreground">{Math.round(now.gustKmh)}</b>
+				</p>
+			</div>
+			<div class="relative mt-1.5 h-27">
 				{#each winds as { state, from, count } (from)}
 					<div
 						class={['band', state === 'clean' && 'clean', state === 'fairly clean' && 'fair']}
@@ -153,7 +172,28 @@
 						{/if}
 					</div>
 				{/each}
-				<div class="absolute inset-x-0 top-1.5 flex">
+				<div class="absolute inset-x-0 top-1 bottom-11 flex">
+					{#each hours as hour, i (hour.ms)}
+						<div class="relative flex h-full w-0 flex-1 items-end justify-center">
+							{#each [hour.gustKmh, hour.windKmh] as speed, k (k)}
+								<i
+									class={['speed', !k && 'opacity-35']}
+									data-messy={stateOf(hour) === 'messy' || undefined}
+									style:height={`${(speed / topKmh) * 100}%`}
+								></i>
+							{/each}
+							{#if i === windiest}
+								<b
+									class="absolute text-xs leading-4 font-semibold"
+									style:bottom={`${(hour.gustKmh / topKmh) * 100}%`}
+								>
+									{Math.round(hour.gustKmh)}
+								</b>
+							{/if}
+						</div>
+					{/each}
+				</div>
+				<div class="absolute inset-x-0 bottom-6 flex">
 					{#each hours as hour, i (hour.ms)}
 						{@const label = i === index || (i % 3 === 0 && Math.abs(i - index) > 1)}
 						<div class="flex w-0 flex-1 items-center justify-center gap-1">
@@ -172,13 +212,18 @@
 				</div>
 			</div>
 
-			<h3 class="mt-4">Tide</h3>
+			<h3 class="mt-4">Tide, and temperature of the sea</h3>
 			<svg {width} height={TIDE} class="mt-1 block overflow-hidden rounded-b-xl">
 				<path d={tide.area} fill="var(--tide)" opacity=".14" />
 				<path d={tide.line} fill="none" stroke="var(--tide)" stroke-width="2" stroke-linecap="round" />
 				{#each tide.turns as { kind, ms, x, y } (ms)}
 					<circle cx={x} cy={y} r="4" fill="var(--tide)" stroke="var(--card)" stroke-width="2" />
 					<text x={Math.min(width - 34, Math.max(34, x))} y={kind === 'High' ? y - 9 : y - 10}>{kind} {time(ms)}</text>
+				{/each}
+				{#each hours as { ms, waterC }, i (ms)}
+					{#if labelled(ms, i)}
+						<text class={['water', i === index && 'now']} x={Math.min(width - 20, Math.max(20, middle(ms)))} y={TIDE - 8}>{waterC.toFixed(1)}°</text>
+					{/if}
 				{/each}
 				<circle cx={middle(now.ms)} cy={tide.y(now.tideM)} r="6" fill="var(--time)" stroke="var(--card)" stroke-width="2" />
 			</svg>
@@ -188,7 +233,7 @@
 					<span class={['flex w-0 flex-1', (i || cell > 44) && 'justify-center']}>
 						{#if i === index}
 							<b class="badge z-1 rounded-full bg-(--time) px-1.5 text-sm leading-6 whitespace-nowrap text-white">{view.timeText}</b>
-						{:else if Number(time(ms).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1}
+						{:else if labelled(ms, i)}
 							{time(ms)}
 						{/if}
 					</span>
@@ -201,7 +246,7 @@
 	<input
 		type="range"
 		aria-label="Time"
-		aria-valuetext={`${time(view.ms)}: waves of ${now.heightM.toFixed(1)} m, wind of ${Math.round(now.windKmh)} km/h, ${stateOf(now)}`}
+		aria-valuetext={`${time(view.ms)}: waves of ${now.heightM.toFixed(1)} m, wind of ${Math.round(now.windKmh)} km/h, ${stateOf(now)}, gusts of ${Math.round(now.gustKmh)} km/h, sea of ${now.waterC.toFixed(1)} °C`}
 		min="0"
 		max={hours.length - 1}
 		bind:value={() => index, (i) => view.look(view.day.hours[i])}
@@ -242,6 +287,17 @@
 	.band.fair {
 		background: oklch(0.945 0.028 190);
 	}
+	.speed {
+		position: absolute;
+		bottom: 0;
+		width: calc(100% - 6px);
+		max-width: 1.25rem;
+		border-radius: 3px 3px 0 0;
+		background: oklch(0.52 0.085 195);
+	}
+	.speed[data-messy] {
+		background: oklch(0.54 0.09 50);
+	}
 	path[d^='M-6'] {
 		fill: none;
 		stroke: currentColor;
@@ -257,6 +313,17 @@
 		stroke: var(--card);
 		stroke-width: 4px;
 		paint-order: stroke fill;
+	}
+	.water {
+		font-size: 0.75rem;
+		font-weight: 500;
+		fill: oklch(0.38 0.07 225);
+		stroke: none;
+	}
+	.water.now {
+		font-size: 0.875rem;
+		font-weight: 700;
+		fill: var(--foreground);
 	}
 	input {
 		position: absolute;
