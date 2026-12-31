@@ -64,6 +64,7 @@
 			front={48}
 			back={34}
 			at={56}
+			lively
 			morph={listed && view.activeId === spot.id}
 			class="h-64 lg:h-72"
 		>

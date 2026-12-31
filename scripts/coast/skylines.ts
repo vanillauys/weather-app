@@ -1,8 +1,15 @@
 // bun scripts/coast/skylines.ts
-// Calculates the real skyline of each surf spot and writes src/lib/surf/skylines.json.
+// Calculates the real land behind each surf spot. It writes the skylines to src/lib/surf/skylines.json,
+// and the slopes to static/surf/land/. It needs `cwebp` (libwebp).
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { SPOTS } from '../../src/lib/surf/spots';
-import { heightAt, heightsOf } from './terrain';
+import { landOf, WIDTH, withoutBuildings } from './land';
+import { CACHE, heightAt, heightsOf } from './terrain';
+
+const OUT = 'static/surf/land';
 
 const EARTH_M = 6_371_000;
 /** Air bends the light, so a person sees a little behind the horizon. */
@@ -90,6 +97,7 @@ const near = new Map(
 );
 const far = await heightsOf({ west: 17.2, east: 24.5, north: -31.2, south: -35 }, 10);
 
+mkdirSync(OUT, { recursive: true });
 const skylines = SPOTS.map((spot) => {
 	// The surfer sits in the water, 250 m from the beach.
 	const [lat, lon] = move(spot.lat, spot.lon, spot.facingDeg, 250);
@@ -118,7 +126,14 @@ const skylines = SPOTS.map((spot) => {
 	);
 	// Hundredths of a degree. A hidden layer is empty.
 	const small = cut.map((layer, k) => (hidden[k] ? [] : layer.map((deg) => Math.round(deg * 100))));
-	return [spot.id, { lookDeg: VIEWS[spot.id], layers: small }];
+
+	const land = landOf({ lat, lon }, VIEWS[spot.id], VIEW_DEG, withoutBuildings(near.get(spot.id)!), far);
+	const raw = join(CACHE, `${spot.id}.ppm`);
+	const head = Buffer.from(`P6\n${WIDTH} ${land.rows * 4}\n255\n`);
+	writeFileSync(raw, Buffer.concat([head, Buffer.from([...land.grey].flatMap((grey) => [grey, grey, grey]))]));
+	execFileSync('cwebp', ['-quiet', '-q', '70', '-m', '6', raw, '-o', `${OUT}/${spot.id}.webp`]);
+	const topDeg = Number(land.topDeg.toFixed(2));
+	return [spot.id, { lookDeg: VIEWS[spot.id], topDeg, layers: small }];
 });
 
 await writeFile('src/lib/surf/skylines.json', JSON.stringify(Object.fromEntries(skylines)));

@@ -23,6 +23,8 @@ export interface Saltr {
 export interface CoastSpot {
 	/** The height of the breaking waves. */
 	heightM: number[];
+	/** The seconds between two waves. */
+	periodS: number[];
 	windKmh: number[];
 	windDeg: number[];
 	waterC: number[];
@@ -129,6 +131,7 @@ export async function getCoast(): Promise<Coast> {
 					spot.id,
 					{
 						heightM: list((hour) => breakerHeight(hour.openM, hour.periodS, hour.fromDeg, spot.facingDeg), 2),
+						periodS: list((hour) => hour.periodS),
 						windKmh: list((hour) => hour.windKmh),
 						windDeg: list((hour) => hour.windDeg),
 						waterC: list((hour) => hour.waterC),

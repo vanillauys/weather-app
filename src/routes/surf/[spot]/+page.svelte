@@ -123,6 +123,7 @@
 			front={FRONT}
 			back={Math.max(24, scale * 0.62)}
 			at={place}
+			lively
 			morph
 			class="h-full rounded-b-3xl lg:rounded-3xl"
 		>

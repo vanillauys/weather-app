@@ -78,6 +78,7 @@
 		{front}
 		back={big ? 20 : 12}
 		at={big ? 55 : 46}
+		lively={big || active}
 		morph={active}
 		class={big ? 'h-48' : 'h-32'}
 	>

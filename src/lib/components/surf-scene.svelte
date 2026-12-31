@@ -17,11 +17,13 @@
 	function skylineOf(id: string): Skyline {
 		const ready = kept.get(id);
 		if (ready) return ready;
-		const { lookDeg, layers } = (skylines as Record<string, { lookDeg: number; layers: number[][] }>)[id];
-		const peak = Math.max(...layers.flat());
+		const { lookDeg, topDeg, layers } = (
+			skylines as Record<string, { lookDeg: number; topDeg: number; layers: number[][] }>
+		)[id];
+		const peak = topDeg * 100;
 		const skyline = {
 			lookDeg,
-			peakDeg: peak / 100,
+			peakDeg: topDeg,
 			layers: layers
 				.map((layer, depth) => ({
 					depth,
@@ -36,16 +38,21 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { browser } from '$app/environment';
+	import { motionOk } from '$lib/motion/gsap';
+	import { lightLand, loadLand, type Land } from '$lib/surf/land';
+	import { litClouds } from '$lib/surf/clouds';
+	import { drawBehind, drawFront, drawSky, play, type Life } from '$lib/surf/life';
 	import { placeOf, SPOTS, type SurfSpot } from '$lib/surf/spots';
 	import { windState } from '$lib/surf/waves';
 	import { skyCss, skyFor } from '$lib/weather/sky';
 	import { sunAt } from '$lib/weather/sun';
-	import WavePicture from './wave-picture.svelte';
+	import WavePicture, { shapeFor } from './wave-picture.svelte';
 
 	interface Props {
 		spot: SurfSpot;
 		ms: number;
-		now: Record<'heightM' | 'windKmh' | 'windDeg' | 'cloudPercent', number>;
+		now: Record<'heightM' | 'periodS' | 'windKmh' | 'windDeg' | 'cloudPercent', number>;
 		/** Pixels for each metre of wave. */
 		scale: number;
 		/** The heights of the water in front of the surfer and behind the wave, in pixels. */
@@ -53,6 +60,8 @@
 		back: number;
 		/** The place of the surfer, in percent from the left. */
 		at: number;
+		/** The wind and the water move. The other pictures are still. */
+		lively?: boolean;
 		/** This picture goes over into the picture of the next page. A page can have one. */
 		morph?: boolean;
 		children: Snippet;
@@ -66,6 +75,7 @@
 		front,
 		back,
 		at,
+		lively = false,
 		morph = false,
 		children,
 		class: className
@@ -77,33 +87,125 @@
 	/** With a lower sun, the sky is too dark for the text. */
 	const LOWEST_SUN_DEG = 2;
 	const sky = $derived(
-		skyCss(
-			skyFor(Math.max(LOWEST_SUN_DEG, sun.altitude), {
-				kind: now.cloudPercent < 30 ? 'clear' : now.cloudPercent < 75 ? 'partly' : 'clouds',
-				cloudPercent: now.cloudPercent
-			})
-		)
+		skyFor(Math.max(LOWEST_SUN_DEG, sun.altitude), {
+			kind: now.cloudPercent < 30 ? 'clear' : now.cloudPercent < 75 ? 'partly' : 'clouds',
+			cloudPercent: now.cloudPercent
+		})
 	);
+	const colours = $derived(skyCss(sky));
 	const sunX = $derived(
 		((((sun.azimuth - skyline.lookDeg + 540) % 360) - 180) / VIEW_DEG + 0.5) * 100
 	);
-	/** The same clouds for a beach each time, in the right part of the sky. */
-	const clouds = $derived.by(() => {
-		const seed = SPOTS.indexOf(spot) + 1;
-		return Array.from({ length: Math.min(3, Math.round(now.cloudPercent / 30)) }, (_, i) => {
-			const part = (k: number) => Math.abs((Math.sin(seed * 12.9 + i * 78.2 + k * 37.7) * 43758.5) % 1);
-			return {
-				x: 52 + 17 * i + 8 * part(1),
-				y: 18 + 13 * ((i * 2) % 3) + 5 * part(2),
-				w: 18 + 11 * part(3)
-			};
+
+	/** The direction of the sun on the screen, for the light on the clouds. */
+	const toSun = $derived.by(() => {
+		const x = Math.sin(((sun.azimuth - skyline.lookDeg) * Math.PI) / 180);
+		const y = Math.max(0.15, Math.sin((sun.altitude * Math.PI) / 180));
+		const size = Math.hypot(x, y);
+		return { x: x / size, y: y / size };
+	});
+
+	let host: HTMLDivElement;
+	let width = $state(0);
+	let height = $state(0);
+	let inView = $state(false);
+	let landCanvas = $state<HTMLCanvasElement>();
+	let above = $state<HTMLCanvasElement>();
+	let behind = $state<HTMLCanvasElement>();
+	let ahead = $state<HTMLCanvasElement>();
+	let land = $state.raw<{ id: string; land: Land } | null>(null);
+	/** The canvas has the light of this land. Until then, the flat skyline shows. */
+	const lit = $derived(land?.id === spot.id);
+
+	const life = $derived.by((): Life => {
+		const { top, face } = shapeFor(spot.hollow);
+		const waterY = height - front;
+		const size = now.heightM * scale;
+		const footX = (width * at) / 100 + scale * 0.7;
+		// The wind blows to this direction. In the picture, the sea is on the right side.
+		const toSea = ((now.windDeg + 180 - spot.facingDeg) * Math.PI) / 180;
+		const most = Math.max(...sky.light);
+		return {
+			width,
+			height,
+			waterY,
+			horizonY: waterY - back,
+			acrossKmh: now.windKmh * Math.cos(toSea),
+			awayKmh: now.windKmh * Math.sin(toSea),
+			messy: wind === 'messy',
+			sunX: (Math.min(120, Math.max(-20, sunX)) * width) / 100,
+			sunDeg: Math.max(LOWEST_SUN_DEG, sun.altitude),
+			sunlight: Math.max(0.15, 1 - now.cloudPercent / 120),
+			sunColour: `rgb(${sky.light.map((part) => 255 * (0.35 + (0.65 * part) / most)).join()})`,
+			skyColour: 'color-mix(in oklab, var(--sky-low) 55%, #d9f2ee)',
+			crestX: footX + top[0] * size,
+			crestY: waterY + top[1] * size,
+			footX,
+			waveSize: size,
+			face,
+			land: lit ? landCanvas! : null,
+			landHeight: Math.min(((skyline.peakDeg * RISE) / VIEW_DEG) * width, 0.44 * height),
+			clouds: browser ? litClouds(sky, toSun) : [],
+			cloudPercent: now.cloudPercent,
+			seed: SPOTS.indexOf(spot) * 97
+		};
+	});
+
+	$effect(() => {
+		const watch = new IntersectionObserver(([entry]) => (inView = entry.isIntersecting), {
+			rootMargin: '120px'
 		});
+		watch.observe(host);
+		return () => watch.disconnect();
+	});
+
+	$effect(() => {
+		if (!inView || !width) return;
+		const { id } = spot;
+		let old = false;
+		void loadLand(id, width * devicePixelRatio < 800).then((next) => {
+			if (!old) land = { id, land: next };
+		});
+		return () => (old = true);
+	});
+
+	$effect(() => {
+		if (!inView || !land || !landCanvas) return;
+		const { width, height } = land.land;
+		landCanvas.width = width;
+		landCanvas.height = height;
+		const ctx = landCanvas.getContext('2d')!;
+		const picture = ctx.createImageData(width, height);
+		lightLand(land.land, sky, sun, picture.data);
+		ctx.putImageData(picture, 0, 0);
+	});
+
+	$effect(() => {
+		if (!inView || !width || !scale || !above || !behind || !ahead) return;
+		const sharp = Math.min(2, devicePixelRatio);
+		const layers = ([[above, drawSky], [behind, drawBehind], [ahead, drawFront]] as const).map(([canvas, draw]) => {
+			canvas.width = width * sharp;
+			canvas.height = height * sharp;
+			return { ctx: canvas.getContext('2d')!, draw };
+		});
+		const paint = (t: number) => {
+			for (const { ctx, draw } of layers) {
+				ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
+				ctx.clearRect(0, 0, width, height);
+				draw(ctx, life, t);
+			}
+		};
+		if (lively && motionOk()) return play(paint);
+		paint(40);
 	});
 </script>
 
 <div
+	bind:this={host}
+	bind:clientWidth={width}
+	bind:clientHeight={height}
 	class={['scene relative overflow-hidden', className]}
-	style={`${sky.style};${morph ? 'view-transition-name:beach' : ''}`}
+	style={`${colours.style};${morph ? 'view-transition-name:beach' : ''}`}
 >
 	<div class="absolute inset-x-0 top-0" style:bottom={`${front}px`} aria-hidden="true">
 		{#if sunX > -8 && sunX < 108}
@@ -114,11 +216,7 @@
 				style:opacity={1 - now.cloudPercent / 130}
 			></i>
 		{/if}
-		{#each clouds as { x, y, w }, i (i)}
-			<svg class="cloud" viewBox="0 0 100 26" style:left={`${x}%`} style:top={`${y}%`} style:width={`${w}%`}>
-				<path d="M0 26C2 17 9 16 15 17 18 6 29 3 37 8 44-2 60-1 65 8 75 4 84 9 85 17 93 16 99 19 100 26Z" />
-			</svg>
-		{/each}
+		<canvas class="absolute top-0 left-0" style:width={`${width}px`} style:height={`${height}px`} bind:this={above}></canvas>
 		<!-- A picture that measures its own space has no scale on the server. -->
 		{#if scale}
 			<div
@@ -126,19 +224,32 @@
 				style:bottom={`${back - 1}px`}
 				style:height={`min(${((skyline.peakDeg * RISE) / VIEW_DEG) * 100}cqw, 44cqh)`}
 			>
-				<svg viewBox="0 -100 144 100" preserveAspectRatio="none">
+				<svg class={[lit && 'opacity-0']} viewBox="0 -100 144 100" preserveAspectRatio="none">
 					{#each skyline.layers.toReversed() as { depth, d } (depth)}
 						<path {d} data-depth={depth} />
 					{/each}
 				</svg>
+				<canvas class={['absolute inset-0 size-full', !lit && 'opacity-0']} bind:this={landCanvas}></canvas>
 			</div>
-			<div class={['sea', wind === 'messy' && 'messy']} style:height={`${back}px`}></div>
-			<div class="absolute inset-y-0 right-0" style:left={`${at}%`}>
-				<WavePicture heightM={now.heightM} hollow={spot.hollow} {scale} {wind} />
-			</div>
+			<div class="sea" style:height={`${back}px`}></div>
 		{/if}
 	</div>
+	<canvas class="absolute inset-0 size-full" bind:this={behind} aria-hidden="true"></canvas>
+	{#if scale}
+		<div class="absolute top-0 right-0" style:left={`${at}%`} style:bottom={`${front}px`}>
+			<WavePicture
+				heightM={now.heightM}
+				hollow={spot.hollow}
+				{scale}
+				{wind}
+				periodS={now.periodS}
+				lively={lively && inView}
+			/>
+		</div>
+	{/if}
+	<!-- The water hides the legs of the surfer. -->
 	<div class="water absolute inset-x-0 bottom-0" style:height={`${front}px`}></div>
+	<canvas class="absolute inset-0 size-full" bind:this={ahead} aria-hidden="true"></canvas>
 	<div class="relative h-full text-(--ink-upper)">{@render children()}</div>
 </div>
 
@@ -155,12 +266,6 @@
 		border-radius: 50%;
 		background: oklch(0.985 0.04 95);
 		box-shadow: 0 0 2.5rem 1.25rem oklch(0.97 0.07 90 / 0.5);
-	}
-	.cloud {
-		position: absolute;
-		max-width: 14rem;
-		fill: color-mix(in oklab, var(--sky-low) 45%, #fff);
-		opacity: 0.5;
 	}
 	.land {
 		position: absolute;
@@ -205,15 +310,6 @@
 			color-mix(in oklab, var(--sky-low) 42%, #2f8f96),
 			color-mix(in oklab, var(--sky-low) 12%, #1f6c7e)
 		);
-	}
-	/* White caps, when the wind makes the sea messy. */
-	.sea.messy::after {
-		content: '';
-		position: absolute;
-		inset: 3px 0 0;
-		opacity: 0.55;
-		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='74' height='13' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M4 3q4-3 8 0M40 6q5-3.500 10 0M20 11q5-3 10 0M62 11q3-2 6 0'/%3E%3C/svg%3E")
-			repeat;
 	}
 	.water {
 		background: linear-gradient(

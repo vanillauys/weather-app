@@ -3,14 +3,20 @@
 
 	/** The foot of the wave, in wave heights in front of the crest. */
 	const FOOT = 1.2;
-	type Part = 'wave' | 'foam' | 'mist' | 'lines' | 'spray' | 'chop';
-	const kept = new Map<number, Record<Part, string>>();
+	type Part = 'wave' | 'rim' | 'wash' | 'foam' | 'mist' | 'lines' | 'spray' | 'chop';
+	interface Shape extends Record<Part, string> {
+		/** The crest, a point low on the face, and the points of the face from the foot to the lip. */
+		top: number[];
+		wall: number[];
+		face: number[][];
+	}
+	const kept = new Map<number, Shape>();
 
 	const line = (points: number[][]) =>
 		points.map((point) => point.map((v) => v.toFixed(3)).join(' ')).join('L');
 
 	/** A wave of 1 m. The picture scales it, so a new height needs no new shape. */
-	function shapeFor(hollow: number) {
+	export function shapeFor(hollow: number): Shape {
 		const ready = kept.get(hollow);
 		if (ready) return ready;
 		const at = (along: number) => {
@@ -44,7 +50,28 @@
 			}
 			return `M${line([...outer, ...inner.reverse()])}Z`;
 		};
+		// The lip goes forward over the face. Below the lip, the face goes down to the foot.
+		const face = points
+			.slice(
+				Math.max(
+					points.indexOf(top),
+					points.findLastIndex(([x], i) => i > 0 && x > points[i - 1][0]) + 1
+				)
+			)
+			.reverse();
+		const behind = points.slice(0, points.indexOf(top) + 1);
 		const shape = {
+			top,
+			face,
+			// The face bends away from the light, so the water behind it is dark.
+			wall: face.reduce((best, point) =>
+				Math.abs(point[1] + 0.26) < Math.abs(best[1] + 0.26) ? point : best
+			),
+			rim: `M${line(behind.filter(([x]) => x < top[0] + 2.4))}`,
+			// Old foam on the water at the foot.
+			wash: [0.02, 0.2, 0.44, 0.74, 1.1, 1.52, 2]
+				.map((x, i) => `M${x} ${-0.012 - (i % 3) * 0.018}h${0.1 + (i % 2) * 0.12}`)
+				.join(''),
 			wave: `M${line(points)}L0 0H5.2Z`,
 			foam: band(0.11, 7),
 			mist: band(0.2, 5),
@@ -85,8 +112,11 @@
 		/** Pixels for each metre. */
 		scale: number;
 		wind: WindState;
+		periodS: number;
+		/** The picture moves. */
+		lively: boolean;
 	}
-	let { heightM, hollow, scale, wind }: Props = $props();
+	let { heightM, hollow, scale, wind, periodS, lively }: Props = $props();
 
 	const id = $props.id();
 	const shape = $derived(shapeFor(hollow));
@@ -96,14 +126,30 @@
 <!-- The picture stands on the water. The text next to it says the same, so a screen reader skips it. -->
 <svg width="100%" height="100%" overflow="visible" aria-hidden="true">
 	<linearGradient {id} x1="0" x2="0" y1="0" y2="1">
-		<stop offset="0" stop-color="#9adfce" />
-		<stop offset=".5" stop-color="#2f8f96" />
-		<stop offset="1" stop-color="#1b6076" />
+		<!-- The thin water at the top lets the light through. -->
+		<stop offset="0" style="stop-color:color-mix(in oklab, var(--sky-low) 26%, #8fe0cb)" />
+		<stop offset=".2" style="stop-color:color-mix(in oklab, var(--sky-low) 10%, #5cc0b4)" />
+		<stop offset=".5" style="stop-color:color-mix(in oklab, var(--sky-low) 5%, #2f8f96)" />
+		<stop offset="1" style="stop-color:#1b6076" />
 	</linearGradient>
+	<radialGradient
+		id={`${id}-shade`}
+		gradientUnits="userSpaceOnUse"
+		cx={shape.wall[0] + 0.12}
+		cy={shape.wall[1]}
+		r=".85"
+	>
+		<stop offset="0" stop-color="#083a50" stop-opacity=".62" />
+		<stop offset=".5" stop-color="#083a50" stop-opacity=".3" />
+		<stop offset="1" stop-color="#083a50" stop-opacity="0" />
+	</radialGradient>
 	<svg y="100%" overflow="visible">
 		<g class="wave" style:transform={`translate(${scale * 0.7}px, 1px) scale(${size})`}>
 			<path d={shape.wave} fill={`url(#${id})`} />
+			<path d={shape.wave} fill={`url(#${id}-shade)`} />
 			<path class="lines" d={shape.lines} />
+			<path class="lines rim" d={shape.rim} />
+			<path class="lines wash" d={shape.wash} />
 			<path d={shape.mist} fill="#d8f1ea" opacity=".55" />
 			<path d={shape.foam} fill="#fdfcf8" />
 			{#if wind === 'messy'}
@@ -112,6 +158,19 @@
 				<path class="spray" d={shape.spray} />
 			{/if}
 		</g>
+	</svg>
+</svg>
+<!-- The surfer goes up and down with the real time between two waves. -->
+<svg
+	class={['surfer absolute inset-0', lively && 'lively']}
+	style:--period={`${periodS}s`}
+	style:--rise={`${scale * 0.05}px`}
+	width="100%"
+	height="100%"
+	overflow="visible"
+	aria-hidden="true"
+>
+	<svg y="100%" overflow="visible">
 		<!-- One unit is 1 cm. The surfer sits on the board and looks at the wave. The water hides the legs. -->
 		<g transform={`scale(${scale / 100})`}>
 			<path d="M-98 26C-50 6 50-6 110-37 76 8-40 28-98 26Z" fill="oklch(.66 .2 40)" />
@@ -140,6 +199,18 @@
 			transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
 			scale 900ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
+	.surfer.lively {
+		animation: float var(--period) ease-in-out infinite;
+	}
+	@keyframes float {
+		0%,
+		100% {
+			transform: translateY(var(--rise));
+		}
+		50% {
+			transform: translateY(calc(-1 * var(--rise))) rotate(-0.4deg);
+		}
+	}
 	/* A new picture starts with a flat sea. */
 	@starting-style {
 		.wave {
@@ -153,6 +224,14 @@
 		stroke-linecap: round;
 		vector-effect: non-scaling-stroke;
 		opacity: 0.45;
+	}
+	.rim {
+		stroke-width: 1.75px;
+		opacity: 0.6;
+	}
+	.wash {
+		stroke-width: 2px;
+		opacity: 0.55;
 	}
 	.spray {
 		fill: none;
@@ -182,6 +261,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.wave {
 			transition: none;
+		}
+		.surfer.lively {
+			animation: none;
 		}
 	}
 </style>
