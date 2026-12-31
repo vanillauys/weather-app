@@ -31,7 +31,10 @@
 	let { spot, at, mostM, small, active, opens, open = $bindable(), onactive }: Props = $props();
 
 	const view = getSurfView();
-	const now = $derived(at(view.ms));
+	let inView = $state(false);
+	/** Many cards are not in view. They change only after the user lets the slider go. */
+	const ms = $derived(inView ? view.ms : view.settledMs);
+	const now = $derived(at(ms));
 	const href = $derived(`/surf/${spot.id}`);
 	const label = $derived(surfLabel(now.heightM, spot.minLabel));
 	const time = (ms: number) => fmtTime(ms, SAST_SECONDS);
@@ -72,7 +75,8 @@
 >
 	<SurfScene
 		{spot}
-		ms={view.ms}
+		{ms}
+		bind:inView
 		{now}
 		{scale}
 		{front}

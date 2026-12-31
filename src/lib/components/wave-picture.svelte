@@ -174,7 +174,7 @@
 </svg>
 <svg
 	bind:this={surfer}
-	class={['absolute inset-0', lively && 'will-change-transform']}
+	class="absolute inset-0"
 	width="100%"
 	height="100%"
 	overflow="visible"

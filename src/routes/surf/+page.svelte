@@ -97,6 +97,8 @@
 		);
 	});
 
+	/** The filter button on the map of a phone. */
+	let corner = $state({ width: 0, height: 0 });
 	let list: HTMLElement;
 	let settling: ReturnType<typeof setTimeout>;
 
@@ -229,8 +231,19 @@
 			view.mode === 'list' && 'narrow:hidden'
 		]}
 	>
-		<CoastMap {heights} {matches} {activeId} {openId} onselect={select} />
-		<div class="absolute top-3 right-7 wide:hidden"><SurfFilters count={shown.length} /></div>
+		<CoastMap
+			{heights}
+			{matches}
+			{activeId}
+			{openId}
+			onselect={select}
+			corner={{ width: corner.width && corner.width + 16, height: corner.height && corner.height + 16 }}
+		/>
+		<div
+			class="absolute top-3 right-7 wide:hidden"
+			bind:clientWidth={corner.width}
+			bind:clientHeight={corner.height}
+		><SurfFilters count={shown.length} /></div>
 	</div>
 
 	<div

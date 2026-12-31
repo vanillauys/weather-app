@@ -64,6 +64,8 @@
 		lively?: boolean;
 		/** This picture goes over into the picture of the next page. A page can have one. */
 		morph?: boolean;
+		/** The user can see this picture, or it is near. */
+		inView?: boolean;
 		children: Snippet;
 		class?: string;
 	}
@@ -77,6 +79,7 @@
 		at,
 		lively = false,
 		morph = false,
+		inView = $bindable(false),
 		children,
 		class: className
 	}: Props = $props();
@@ -108,7 +111,6 @@
 	let host: HTMLDivElement;
 	let width = $state(0);
 	let height = $state(0);
-	let inView = $state(false);
 	let landCanvas = $state<HTMLCanvasElement>();
 	let above = $state<HTMLCanvasElement>();
 	let behind = $state<HTMLCanvasElement>();
@@ -264,8 +266,6 @@
 <style>
 	.scene {
 		container-type: size;
-		/* The browser does no work for the pictures that are not in view. */
-		content-visibility: auto;
 		background: linear-gradient(var(--sky-top), var(--sky-mid) 45%, var(--sky-low) 88%);
 	}
 	.sun {

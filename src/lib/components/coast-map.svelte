@@ -18,8 +18,10 @@
 		/** The map comes closer to a beach that the list opens. */
 		openId: string | null;
 		onselect: (id: string) => void;
+		/** The size of the button at the top right. No label goes there. */
+		corner: { width: number; height: number };
 	}
-	let { heights, matches, activeId, openId, onselect }: Props = $props();
+	let { heights, matches, activeId, openId, onselect, corner }: Props = $props();
 
 	const view = getSurfView();
 
@@ -273,7 +275,11 @@
 					Math.abs(other.y - box.y) * 2 < other.h + box.h
 			).length;
 		const seen = ({ x, y, w, h }: Box) =>
-			x - w / 2 > 4 && x + w / 2 < width - 4 && y - h / 2 > 4 && y + h / 2 < tools;
+			x - w / 2 > 4 &&
+			x + w / 2 < width - 4 &&
+			y - h / 2 > 4 &&
+			y + h / 2 < tools &&
+			(x + w / 2 < width - corner.width || y - h / 2 > corner.height);
 		const active = pins.find(({ spot }) => spot.id === activeId);
 		for (const pin of new Set([active ?? [], pins].flat())) {
 			const { id, facingDeg, name } = pin.spot;
