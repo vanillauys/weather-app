@@ -52,6 +52,8 @@
 	const low = $derived(height < 320);
 	/** The space for the labels at the sides, and for the buttons at the bottom. */
 	const edge = $derived({ x: 56, top: 48, bottom: low ? 100 : 164 });
+	/** The buttons and the legend start here. Below this line, the map shows no beach. */
+	const tools = $derived(height - (low ? 60 : 104));
 	let camera = $state.raw<Camera>({ x: coast.w / 2, y: coast.h / 2, k: 0.5 });
 	/** The camera at the end of its flight. The labels get their places from it. */
 	let goal = $state.raw(untrack(() => camera));
@@ -248,29 +250,36 @@
 		}
 		const sides: Record<string, Point> = {};
 		const taken: Box[] = pins.map((pin) => ({ id: pin.spot.id, ...onScreen(pin, goal), w: 12, h: 12 }));
-		const free = (box: Box) =>
-			taken.every(
+		const covered = (box: Box) =>
+			taken.filter(
 				(other) =>
-					other.id === box.id ||
-					Math.abs(other.x - box.x) * 2 >= other.w + box.w ||
-					Math.abs(other.y - box.y) * 2 >= other.h + box.h
-			);
+					other.id !== box.id &&
+					Math.abs(other.x - box.x) * 2 < other.w + box.w &&
+					Math.abs(other.y - box.y) * 2 < other.h + box.h
+			).length;
 		const seen = ({ x, y, w, h }: Box) =>
-			x - w / 2 > 4 && x + w / 2 < width - 4 && y - h / 2 > 4 && y + h / 2 < height - 104;
+			x - w / 2 > 4 && x + w / 2 < width - 4 && y - h / 2 > 4 && y + h / 2 < tools;
 		const active = pinOf(activeId);
 		for (const pin of [active, ...pins.filter((other) => other !== active)]) {
 			const { id, facingDeg, name } = pin.spot;
 			const [w, h] = [pin === active ? 100 + name.length * 8.5 : 74, 36];
 			const middle = onScreen(pin, goal);
+			// A label above or below its beach can move sideways, to stay in the map.
+			const shift = Math.min(width - w / 2 - 6, Math.max(w / 2 + 6, middle.x)) - middle.x;
+			const box = (at: Point) => ({ id, x: middle.x + at.x, y: middle.y + at.y, w, h });
 			const options = SIDES.toSorted(
 				(a, b) => angleBetween(a.deg, facingDeg) - angleBetween(b.deg, facingDeg)
-			).map((side) => ({ x: side.x * (w / 2 + GAP), y: side.y * (h / 2 + GAP) }));
-			const box = (at: Point) => ({ id, x: middle.x + at.x, y: middle.y + at.y, w, h });
-			const spaces = options.filter((at) => free(box(at)));
-			// The active label always shows. It can cover the dots of other beaches.
+			)
+				.map((side) => ({
+					x: side.x ? side.x * (w / 2 + GAP) : pin === active ? shift : 0,
+					y: side.y * (h / 2 + GAP)
+				}))
+				.filter((at) => seen(box(at)));
+			// The active label always shows. It covers as few beaches as possible.
 			const side =
-				spaces.find((at) => seen(box(at))) ??
-				(pin === active ? (options.find((at) => seen(box(at))) ?? options[0]) : null);
+				pin === active
+					? options.toSorted((a, b) => covered(box(a)) - covered(box(b)))[0]
+					: options.find((at) => !covered(box(at)));
 			if (!side) continue;
 			sides[id] = side;
 			taken.push(box(side));
@@ -278,7 +287,7 @@
 		const towns = names.filter((name) => {
 			if (goal.k < name.from || goal.k > name.to) return false;
 			const box = { id: name.text, ...onScreen(name, goal), w: name.text.length * 8 + 12, h: 22 };
-			if (!free(box) || !seen(box)) return false;
+			if (covered(box) || !seen(box)) return false;
 			taken.push(box);
 			return true;
 		});
@@ -357,7 +366,7 @@
 			{@const active = id === activeId}
 			<button
 				type="button"
-				class={['pin', active && 'active']}
+				class={['pin', active && 'active', y > tools && 'pointer-events-none opacity-0']}
 				data-label={surfLabel(heights[id], minLabel)}
 				style:transform={`translate(${x}px, ${y}px)`}
 				onclick={() => select(id)}

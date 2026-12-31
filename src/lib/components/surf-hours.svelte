@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { goodWind } from '$lib/surf/answer';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
-	import { surfLabel, windState } from '$lib/surf/waves';
+	import { surfLabel } from '$lib/surf/waves';
 	import type { SurfSpot } from '$lib/surf/spots';
 	import { fmtTime } from '$lib/weather/format';
 
@@ -14,8 +15,6 @@
 	const view = getSurfView();
 	const hours = $derived(view.day.hours.map((ms) => ({ ms, ...at(ms) })));
 	const most = $derived(Math.max(1.3, ...hours.map((hour) => hour.heightM)));
-	const good = (hour: (typeof hours)[number]) =>
-		['clean', 'fairly clean'].includes(windState(hour.windDeg, hour.windKmh, spot.facingDeg));
 </script>
 
 <!-- The waves of the day. The hours with messy wind are pale. The text next to it says the same. -->
@@ -25,7 +24,7 @@
 			<i
 				class={[
 					'flex-1 rounded-t-[4px] bg-(--bar) transition-[height] duration-300 motion-reduce:transition-none',
-					!good(hour) && 'opacity-30'
+					!goodWind(spot, hour) && 'opacity-30'
 				]}
 				data-label={surfLabel(hour.heightM, spot.minLabel)}
 				style:height={`${(hour.heightM / most) * 100}%`}

@@ -5,9 +5,10 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Collapsible from '$lib/components/ui/collapsible';
 	import type { Beach, CoastSpot } from '$lib/server/surf';
+	import { goodWind } from '$lib/surf/answer';
 	import type { SurfSpot } from '$lib/surf/spots';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
-	import { bodyHeight, longestRun, surfAt, surfLabel, tideTurns, windState } from '$lib/surf/waves';
+	import { bodyHeight, longestRun, surfAt, surfLabel, tideTurns } from '$lib/surf/waves';
 	import { fmtTime } from '$lib/weather/format';
 	import SurfAir from './surf-air.svelte';
 	import SurfHours from './surf-hours.svelte';
@@ -48,14 +49,10 @@
 		});
 	});
 
-	const clean = $derived(
-		longestRun(
-			view.day.hours,
-			(ms) => windState(at(ms).windDeg, at(ms).windKmh, spot.facingDeg) === 'clean'
-		)
-	);
+	/** The hours with the full colour in the chart. */
+	const good = $derived(longestRun(view.day.hours, (ms) => goodWind(spot, at(ms))));
 	const facts = $derived([
-		['Clean wind', clean ? `${time(clean.startMs)}–${time(clean.endMs)}` : 'No hours'],
+		['Good wind', good ? `${time(good.startMs)}–${time(good.endMs)}` : 'No hours'],
 		['Between waves', beach && `${Math.round(surfAt(beach.hours, view.ms).periodS)} s`],
 		...(beach
 			? tideTurns(beach.hours, view.ms)
@@ -119,24 +116,24 @@
 			{/if}
 		</a>
 		{#if opens}
-		<Collapsible.Trigger
-			class={[
-				'absolute right-0 bottom-0 grid cursor-pointer place-items-center text-[#e2f1f1] outline-offset-[-6px]',
-				big ? 'size-12' : 'h-10 w-11'
-			]}
-			aria-label={`${open ? 'Close' : 'Show more of'} ${spot.name}`}
-		>
-			<span
+			<Collapsible.Trigger
 				class={[
-					'grid place-items-center rounded-full bg-[#0e3a52]/60 transition-colors hover:bg-[#0e3a52]',
-					big ? 'size-7' : 'size-6'
+					'absolute right-0 bottom-0 grid cursor-pointer place-items-center text-[#e2f1f1] outline-offset-[-6px]',
+					big ? 'size-12' : 'h-10 w-11'
 				]}
+				aria-label={`${open ? 'Close' : 'Show more of'} ${spot.name}`}
 			>
-				<ChevronDownIcon
-					class={['size-4 transition-transform duration-300 motion-reduce:transition-none', open && 'rotate-180']}
-				/>
-			</span>
-		</Collapsible.Trigger>
+				<span
+					class={[
+						'grid place-items-center rounded-full bg-[#0e3a52]/60 transition-colors hover:bg-[#0e3a52]',
+						big ? 'size-7' : 'size-6'
+					]}
+				>
+					<ChevronDownIcon
+						class={['size-4 transition-transform duration-300 motion-reduce:transition-none', open && 'rotate-180']}
+					/>
+				</span>
+			</Collapsible.Trigger>
 		{/if}
 	</SurfScene>
 

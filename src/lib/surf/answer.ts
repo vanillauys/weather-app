@@ -14,7 +14,7 @@ type At = (ms: number) => Moment;
 const labelAt = (spot: SurfSpot, { heightM }: Moment) => surfLabel(heightM, spot.minLabel);
 const windAt = (spot: SurfSpot, { windDeg, windKmh }: Moment) =>
 	windState(windDeg, windKmh, spot.facingDeg);
-const goodWind = (spot: SurfSpot, moment: Moment) =>
+export const goodWind = (spot: SurfSpot, moment: Moment) =>
 	['clean', 'fairly clean'].includes(windAt(spot, moment));
 
 /** The hours with gentle waves and good wind on one day. */

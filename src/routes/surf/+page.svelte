@@ -46,16 +46,13 @@
 		Medium: 'For surfers with some practice',
 		Powerful: 'For experienced surfers only'
 	};
-	interface Item {
-		id: string;
+	interface Group {
 		title: string;
 		note?: string;
 		label?: SurfLabel;
-		spot?: SurfSpot;
-		small?: boolean;
-		full?: boolean;
+		spots: SurfSpot[];
 	}
-	const items = $derived.by((): Item[] => {
+	const groups = $derived.by((): Group[] => {
 		const rows = spots
 			.filter((spot) => spot.id !== answerId)
 			.map((spot) => {
@@ -63,31 +60,26 @@
 				return { spot, height, label: surfLabel(height, spot.minLabel) };
 			});
 		// The neighbour of a beach on the map is also its neighbour in the row.
-		if (strip) return rows.map(({ spot }) => ({ id: spot.id, title: spot.name, spot }));
-		const groups: [Omit<Item, 'id'>, typeof rows][] =
+		if (strip) return [{ title: 'Beaches', spots: rows.map(({ spot }) => spot) }];
+		const all =
 			view.order === 'size'
-				? (Object.keys(NOTES) as SurfLabel[]).map((label) => [
-						{ title: label, note: NOTES[label], label },
-						rows.filter((row) => row.label === label).sort((a, b) => a.height - b.height)
-					])
-				: [...new Set(spots.map((spot) => spot.area))].map((area) => [
-						{ title: area },
-						rows.filter((row) => row.spot.area === area)
-					]);
-		return groups
-			.filter(([, inside]) => inside.length)
-			.flatMap(([heading, inside]) => [
-				{ id: `group-${heading.title}`, ...heading },
-				...inside.map(({ spot, label }, i) => {
-					// This page is for beginners, so a beach for experts gets less space.
-					const small = view.order === 'size' && label === 'Powerful';
-					// An odd number of pictures starts with a wide one, so no hole stays in the grid.
-					return { id: spot.id, title: spot.name, spot, small, full: !small && !i && inside.length % 2 === 1 };
-				})
-			]);
+				? (Object.keys(NOTES) as SurfLabel[]).map((label) => ({
+						title: label,
+						note: NOTES[label],
+						label,
+						spots: rows
+							.filter((row) => row.label === label)
+							.sort((a, b) => a.height - b.height)
+							.map(({ spot }) => spot)
+					}))
+				: [...new Set(spots.map((spot) => spot.area))].map((area) => ({
+						title: area,
+						spots: rows.filter(({ spot }) => spot.area === area).map(({ spot }) => spot)
+					}));
+		return all.filter((group) => group.spots.length);
 	});
 	const activeId = $derived(
-		view.activeId ?? answerId ?? choices[0]?.spot.id ?? items.find((item) => item.spot)!.id
+		view.activeId ?? answerId ?? choices[0]?.spot.id ?? groups[0].spots[0].id
 	);
 
 	let list: HTMLElement;
@@ -242,45 +234,57 @@
 				)}
 			</div>
 		{/if}
-		<ul class={strip ? 'flex w-max gap-3' : 'grid grid-cols-12 items-start gap-3 @lg:gap-4'}>
-			{#each items as item (item.id)}
-				<li
-					class={!item.spot
-						? 'sticky top-0 z-10 col-span-full -mx-4 -mb-1 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-2.5 wide:-mx-7 wide:px-7'
-						: strip
-							? 'w-[min(20rem,100vw-5rem)] flex-none snap-start'
-							: item.full || openId === item.id
-								? 'col-span-full'
-								: item.small
-									? 'col-span-6 @lg:col-span-4 @4xl:col-span-3'
-									: 'col-span-full @lg:col-span-6'}
-					data-id={item.spot?.id}
-					animate:flip={{ duration: () => (motionOk() ? 300 : 0) }}
-				>
-					{#if item.spot}
-						{@const id = item.spot.id}
-						<SurfCard
-							spot={item.spot}
-							at={(ms) => momentOf(data.coast, id, ms)}
-							{mostM}
-							small={!!item.small}
-							active={id === view.activeId}
-							opens={!strip}
-							bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
-							onactive={() => (view.activeId = id)}
-						/>
-					{:else}
-						{#if item.label}
-							<i class="size-2.5 rounded-full bg-(--label)" data-label={item.label}></i>
+		{#each groups as { title, note, label, spots: inside } (title)}
+			<!-- This page is for beginners, so a beach for experts gets less space. -->
+			{@const small = label === 'Powerful'}
+			<section aria-label={title}>
+				{#if !strip}
+					<div class="sticky top-0 z-10 -mx-4 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-3 wide:-mx-7 wide:px-7">
+						{#if label}
+							<i class="size-2.5 rounded-full bg-(--label)" data-label={label}></i>
 						{/if}
-						<h3 class="font-display text-lg font-bold">{item.title}</h3>
-						<span class="text-sm text-muted-foreground">{item.note}</span>
-					{/if}
-				</li>
-			{/each}
-			<!-- The last beach can also stop at the left side of a phone. -->
-			{#if strip}<li class="w-12 flex-none" aria-hidden="true"></li>{/if}
-		</ul>
+						<h3 class="font-display text-lg font-bold">{title}</h3>
+						<span class="text-sm text-muted-foreground">{note}</span>
+					</div>
+				{/if}
+				<ul
+					class={strip
+						? 'flex w-max gap-3'
+						: 'grid grid-flow-dense grid-cols-12 items-start gap-3 pb-3 @lg:gap-4 @lg:pb-4'}
+				>
+					{#each inside as spot, i (spot.id)}
+						{@const { id } = spot}
+						<li
+							class={strip
+								? 'w-[min(20rem,100vw-5rem)] flex-none snap-start'
+								: openId === id
+									? 'col-span-full'
+									: small
+										? 'col-span-6 @lg:col-span-4 @4xl:col-span-3'
+										: // An odd number of pictures starts with a wide one, so no hole stays in the grid.
+											!i && inside.length % 2
+											? 'col-span-full'
+											: 'col-span-full @lg:col-span-6'}
+							data-id={id}
+							animate:flip={{ duration: () => (motionOk() ? 300 : 0) }}
+						>
+							<SurfCard
+								{spot}
+								at={(ms) => momentOf(data.coast, id, ms)}
+								{mostM}
+								{small}
+								active={id === view.activeId}
+								opens={!strip}
+								bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
+								onactive={() => (view.activeId = id)}
+							/>
+						</li>
+					{/each}
+					<!-- The last beach can also stop at the left side of a phone. -->
+					{#if strip}<li class="w-12 flex-none" aria-hidden="true"></li>{/if}
+				</ul>
+			</section>
+		{/each}
 	</div>
 
 	<div class="border-t px-4 pt-3 pb-2 wide:col-span-2 wide:px-7">
