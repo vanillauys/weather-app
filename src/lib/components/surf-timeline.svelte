@@ -14,7 +14,7 @@
 </script>
 
 <section
-	class="grid gap-2 select-none lg:grid-cols-[25rem_minmax(0,1fr)] lg:items-center lg:gap-10"
+	class="grid gap-2 select-none sm:grid-cols-[19rem_minmax(0,1fr)] sm:items-center sm:gap-5 lg:grid-cols-[25rem_minmax(0,1fr)] lg:gap-10"
 	aria-label="Day and time"
 >
 	<SurfDays />
@@ -38,7 +38,7 @@
 		</div>
 		<div class="flex h-5 text-xs text-muted-foreground tabular-nums" aria-hidden="true">
 			{#each hours as hour, i (hour)}
-				<span class={['flex w-0 flex-1', i ? 'justify-center' : 'lg:justify-center']}>
+				<span class={['flex w-0 flex-1', i ? 'justify-center' : 'sm:justify-center']}>
 					{Number(time(hour).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1 ? time(hour) : ''}
 				</span>
 			{/each}

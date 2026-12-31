@@ -5,6 +5,9 @@
 @import "@fontsource-variable/atkinson-hyperlegible-next";
 
 @custom-variant dark (&:is(.dark *));
+/* Two columns: a wide screen, or a phone on its side. */
+@custom-variant wide (@media ((width >= 64rem) or ((width >= 40rem) and (height < 32rem))));
+@custom-variant narrow (@media not ((width >= 64rem) or ((width >= 40rem) and (height < 32rem))));
 @plugin '@tailwindcss/typography';
 
 :root {

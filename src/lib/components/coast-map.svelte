@@ -44,12 +44,14 @@
 
 	const MOST = 12;
 	const CLOSE = 4;
-	/** The space for the labels at the sides, and for the buttons at the bottom. */
-	const EDGE = { x: 56, top: 48, bottom: 164 };
 
 	let host: HTMLDivElement;
 	let width = $state(0);
 	let height = $state(0);
+	/** The map of a phone on its side has no space for the legend. */
+	const low = $derived(height < 320);
+	/** The space for the labels at the sides, and for the buttons at the bottom. */
+	const edge = $derived({ x: 56, top: 48, bottom: low ? 100 : 164 });
 	let camera = $state.raw<Camera>({ x: coast.w / 2, y: coast.h / 2, k: 0.5 });
 	/** The camera at the end of its flight. The labels get their places from it. */
 	let goal = $state.raw(untrack(() => camera));
@@ -76,13 +78,13 @@
 		const [xs, ys] = [inRegion.map(({ x }) => x), inRegion.map(({ y }) => y)];
 		const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
 		const k = Math.min(
-			(width - 2 * EDGE.x) / (right - left),
-			(height - EDGE.top - EDGE.bottom) / (bottom - top)
+			(width - 2 * edge.x) / (right - left),
+			(height - edge.top - edge.bottom) / (bottom - top)
 		);
 		return inside({
 			k,
 			x: (left + right) / 2,
-			y: (top + bottom) / 2 + (EDGE.bottom - EDGE.top) / 2 / k
+			y: (top + bottom) / 2 + (edge.bottom - edge.top) / 2 / k
 		});
 	}
 
@@ -137,7 +139,7 @@
 		untrack(() => {
 			const { x, y } = onScreen(pin, goal);
 			const seen =
-				x > EDGE.x && x < width - EDGE.x && y > EDGE.top && y < height - EDGE.bottom + 24;
+				x > edge.x && x < width - edge.x && y > edge.top && y < height - edge.bottom + 24;
 			if (!seen) fly({ k: goal.k, x: pin.x, y: pin.y + 40 / goal.k }, 0.6, 'power2.out');
 		});
 	});
@@ -339,7 +341,7 @@
 	</div>
 
 	<!-- The buttons stand on a dark sea in each part of the coast. -->
-	<div class="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-linear-to-b from-transparent to-[#0b3146e6] to-75%"></div>
+	<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[min(11rem,40%)] bg-linear-to-b from-transparent to-[#0b3146e6] to-75%"></div>
 
 	{#if width}
 		{#each labels.towns as name (name.text)}
@@ -388,7 +390,7 @@
 	{/if}
 
 	<div class="tools absolute inset-x-0 bottom-0 grid gap-3 px-4 pb-4">
-		<div class="flex items-end gap-4 text-sm font-medium">
+		<div class={['items-end gap-4 text-sm font-medium', low ? 'hidden' : 'flex']}>
 			{#each ['Gentle', 'Medium', 'Powerful'] as label (label)}
 				<span class="flex items-center gap-1.5">
 					<i class="size-2.5 rounded-full bg-(--label)" data-label={label}></i>{label}

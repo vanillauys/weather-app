@@ -30,7 +30,8 @@
 	const mostM = $derived(Math.max(...Object.values(data.coast.spots).flatMap(({ heightM }) => heightM)));
 	let openId = $state<string | null>(null);
 
-	const wide = new MediaQuery('min-width: 64rem', false);
+	/** The same condition as the variant `wide` in layout.css. */
+	const wide = new MediaQuery('(width >= 64rem) or ((width >= 40rem) and (height < 32rem))', false);
 	const hover = new MediaQuery('hover: hover', false);
 	/** The row to swipe, below the map of a phone. */
 	const strip = $derived(!wide.current && view.mode === 'map');
@@ -178,23 +179,23 @@
 <!-- A phone shows the list, or the map with a row to swipe. A wide screen shows the map and the list. -->
 <main
 	class={[
-		'grid h-dvh grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[auto_minmax(0,1fr)_auto]',
+		'grid h-dvh grid-cols-[minmax(0,1fr)] wide:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] wide:grid-rows-[auto_minmax(0,1fr)_auto]',
 		view.mode === 'map' ? 'grid-rows-[auto_minmax(0,1fr)_auto_auto]' : 'grid-rows-[auto_minmax(0,1fr)_auto]'
 	]}
 >
-	<header class="flex items-center gap-3 px-4 py-3 lg:col-start-2 lg:row-start-1 lg:gap-4 lg:px-7 lg:pt-5">
+	<header class="flex items-center gap-3 px-4 py-3 wide:col-start-2 wide:row-start-1 wide:gap-4 wide:px-7 wide:pt-5">
 		<Button
 			href="/"
 			variant="outline"
 			size="lg"
-			class="h-11 text-base max-lg:size-11 max-lg:px-0"
+			class="h-11 text-base narrow:size-11 narrow:px-0"
 			aria-label="Weather"
 		>
 			<ChevronLeftIcon class="size-5" />
-			<span class="max-lg:hidden">Weather</span>
+			<span class="narrow:hidden">Weather</span>
 		</Button>
 		<h1 class="mr-auto font-display text-3xl font-bold">Surf</h1>
-		<div class="lg:hidden">
+		<div class="wide:hidden">
 			{@render choice(
 				'View',
 				[['list', 'List', ListIcon], ['map', 'Map', MapIcon]],
@@ -206,8 +207,8 @@
 
 	<div
 		class={[
-			'min-h-0 px-4 pb-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:py-4 lg:pr-0',
-			view.mode === 'list' && 'max-lg:hidden'
+			'min-h-0 px-4 pb-3 wide:col-start-1 wide:row-span-2 wide:row-start-1 wide:py-4 wide:pr-0',
+			view.mode === 'list' && 'narrow:hidden'
 		]}
 	>
 		<CoastMap {heights} {activeId} {openId} onselect={select} />
@@ -217,14 +218,15 @@
 		bind:this={list}
 		onscroll={follow}
 		class={[
-			'list @container relative min-w-0 overscroll-contain px-4 lg:col-start-2 lg:row-start-2 lg:px-7',
+			'list @container relative min-w-0 overscroll-contain px-4 wide:col-start-2 wide:row-start-2 wide:px-7',
+			(strip || wide.current) && 'next-to-map',
 			strip
-				? 'strip snap-x snap-mandatory scroll-pl-4 overflow-x-auto overflow-y-hidden pt-1.5 pb-4 [scrollbar-width:none]'
+				? 'snap-x snap-mandatory scroll-pl-4 overflow-x-auto overflow-y-hidden pt-1.5 pb-4 [scrollbar-width:none]'
 				: 'overflow-x-hidden overflow-y-auto pb-8 [scrollbar-width:thin]'
 		]}
 	>
 		{#if !strip}
-			<div class="regions -mx-4 mb-4 lg:hidden">
+			<div class="regions -mx-4 mb-4 wide:hidden">
 				<SurfRegions class="px-4" />
 			</div>
 			<SurfAnswer coast={data.coast} {spots} {choices} listed={!!answerId} onselect={select} />
@@ -244,7 +246,7 @@
 			{#each items as item (item.id)}
 				<li
 					class={!item.spot
-						? 'sticky top-0 z-10 col-span-full -mx-4 -mb-1 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-2.5 lg:-mx-7 lg:px-7'
+						? 'sticky top-0 z-10 col-span-full -mx-4 -mb-1 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-2.5 wide:-mx-7 wide:px-7'
 						: strip
 							? 'w-[min(20rem,100vw-5rem)] flex-none snap-start'
 							: item.full || openId === item.id
@@ -281,7 +283,7 @@
 		</ul>
 	</div>
 
-	<div class="border-t px-4 pt-3 pb-2 lg:col-span-2 lg:px-7">
+	<div class="border-t px-4 pt-3 pb-2 wide:col-span-2 wide:px-7">
 		<SurfTimeline />
 		<SurfCredit />
 	</div>
@@ -295,13 +297,8 @@
 		--chip-ink: var(--background);
 	}
 	/* The beach that the map shows. The list of a phone has no map next to it. */
-	.list :global([data-active]) {
+	.next-to-map :global([data-active]) {
 		outline: 2px solid var(--foreground);
 		outline-offset: 3px;
-	}
-	@media (width < 64rem) {
-		.list:not(.strip) :global([data-active]) {
-			outline: none;
-		}
 	}
 </style>

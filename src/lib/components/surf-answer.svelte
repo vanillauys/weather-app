@@ -87,7 +87,9 @@
 				<div class="mt-3 font-medium">
 					<SurfWind {spot} windKmh={now.windKmh} windDeg={now.windDeg} />
 				</div>
-				<div class="absolute top-4.5 right-5 text-sm font-medium lg:top-5 lg:right-6 lg:text-base">
+				<div
+					class="absolute right-5 bottom-0 flex h-12 items-center font-medium text-[#e2f1f1] @lg:top-5 @lg:right-6 @lg:bottom-auto @lg:h-auto @lg:text-inherit"
+				>
 					<SurfAir cloudPercent={now.cloudPercent} airC={now.airC} uv={now.uv} />
 				</div>
 				<p class="absolute inset-x-0 bottom-0 flex h-12 items-center px-5 font-medium text-[#e2f1f1] tabular-nums lg:px-6">

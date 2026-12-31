@@ -107,7 +107,7 @@
 					</span>
 				{/if}
 			</div>
-			<div class="relative mt-1 border-b border-foreground/20" style:height={`${WAVES}px`}>
+			<div class="relative mt-2.5 border-b border-foreground/20" style:height={`${WAVES}px`}>
 				<div class="absolute inset-0 flex items-end">
 					{#each hours as hour, i (hour.ms)}
 						<div class="relative flex h-full flex-1 items-end justify-center">
