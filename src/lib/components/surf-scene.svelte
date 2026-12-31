@@ -9,8 +9,8 @@
 	interface Skyline {
 		lookDeg: number;
 		peakDeg: number;
-		/** The near hills, the middle hills, and the far mountains. */
-		layers: string[];
+		/** From the near hills, 0, to the far mountains, 5. */
+		layers: { depth: number; d: string }[];
 	}
 	const kept = new Map<string, Skyline>();
 
@@ -18,13 +18,16 @@
 		const ready = kept.get(id);
 		if (ready) return ready;
 		const { lookDeg, layers } = (skylines as Record<string, { lookDeg: number; layers: number[][] }>)[id];
-		const peakDeg = Math.max(...layers.flat());
+		const peak = Math.max(...layers.flat());
 		const skyline = {
 			lookDeg,
-			peakDeg,
-			layers: layers.map(
-				(layer) => `M0 0L${layer.map((deg, i) => `${i} ${((-100 * deg) / peakDeg).toFixed(1)}`).join('L')}L${layer.length - 1} 0Z`
-			)
+			peakDeg: peak / 100,
+			layers: layers
+				.map((layer, depth) => ({
+					depth,
+					d: `M0 0L${layer.map((height, i) => `${i} ${((-100 * height) / peak).toFixed(1)}`).join('L')}L${layer.length - 1} 0Z`
+				}))
+				.filter((_, depth) => layers[depth].length)
 		};
 		kept.set(id, skyline);
 		return skyline;
@@ -118,17 +121,17 @@
 		{/each}
 		<!-- A picture that measures its own space has no scale on the server. -->
 		{#if scale}
-			<svg
+			<div
 				class="land"
-				viewBox="0 -100 144 100"
-				preserveAspectRatio="none"
 				style:bottom={`${back - 1}px`}
 				style:height={`min(${((skyline.peakDeg * RISE) / VIEW_DEG) * 100}cqw, 44cqh)`}
 			>
-				{#each skyline.layers.toReversed() as d, i (i)}
-					<path {d} />
-				{/each}
-			</svg>
+				<svg viewBox="0 -100 144 100" preserveAspectRatio="none">
+					{#each skyline.layers.toReversed() as { depth, d } (depth)}
+						<path {d} data-depth={depth} />
+					{/each}
+				</svg>
+			</div>
 			<div class={['sea', wind === 'messy' && 'messy']} style:height={`${back}px`}></div>
 			<div class="absolute inset-y-0 right-0" style:left={`${at}%`}>
 				<WavePicture heightM={now.heightM} hollow={spot.hollow} {scale} {wind} />
@@ -161,18 +164,37 @@
 	}
 	.land {
 		position: absolute;
-		left: 0;
+		inset-inline: -1px;
+	}
+	.land svg {
 		width: 100%;
+		height: 100%;
+	}
+	/* The haze above the sea. */
+	.land::after {
+		content: '';
+		position: absolute;
+		inset: 35% 0 0;
+		background: linear-gradient(transparent, color-mix(in oklab, var(--sky-low) 38%, transparent));
 	}
 	/* The air between makes a mountain take the colour of the sky. */
-	.land path:nth-child(1) {
-		fill: color-mix(in oklab, var(--sky-low) 58%, #56789b);
+	[data-depth='0'] {
+		fill: color-mix(in oklab, var(--sky-low) 20%, #5d7c66);
 	}
-	.land path:nth-child(2) {
-		fill: color-mix(in oklab, var(--sky-low) 38%, #54758a);
+	[data-depth='1'] {
+		fill: color-mix(in oklab, var(--sky-low) 27%, #5f806e);
 	}
-	.land path:nth-child(3) {
-		fill: color-mix(in oklab, var(--sky-low) 24%, #5b7a68);
+	[data-depth='2'] {
+		fill: color-mix(in oklab, var(--sky-low) 34%, #5f8279);
+	}
+	[data-depth='3'] {
+		fill: color-mix(in oklab, var(--sky-low) 42%, #5b7f87);
+	}
+	[data-depth='4'] {
+		fill: color-mix(in oklab, var(--sky-low) 51%, #587b93);
+	}
+	[data-depth='5'] {
+		fill: color-mix(in oklab, var(--sky-low) 62%, #56789b);
 	}
 	.sea {
 		position: absolute;

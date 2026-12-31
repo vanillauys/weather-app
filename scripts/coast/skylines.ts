@@ -11,12 +11,20 @@ const EYE_M = 3;
 /** The width of the picture, and the step between two points, in degrees. */
 const VIEW_DEG = 72;
 const STEP_DEG = 0.5;
-/** The near hills, the middle hills, and the far mountains, in metres from the water. */
+/**
+ * From the near hills to the far mountains: the distance from the water in metres, and the
+ * width of a spike to remove, in steps to each side. Each layer hides a part of the next one.
+ */
 const LAYERS = [
-	[500, 3500],
-	[3500, 14_000],
-	[14_000, 90_000]
+	{ from: 400, to: 1300, reach: 4 },
+	{ from: 1300, to: 2400, reach: 4 },
+	{ from: 2400, to: 4200, reach: 3 },
+	{ from: 4200, to: 8000, reach: 2 },
+	{ from: 8000, to: 18_000, reach: 1 },
+	{ from: 18_000, to: 90_000, reach: 0 }
 ];
+/** A layer that shows less than this above the nearer ones is not in the picture, in degrees. */
+const LEAST_DEG = 0.12;
 
 /**
  * The direction of the picture at each beach. It shows the mountains that people know,
@@ -86,7 +94,7 @@ const skylines = SPOTS.map((spot) => {
 	// The surfer sits in the water, 250 m from the beach.
 	const [lat, lon] = move(spot.lat, spot.lon, spot.facingDeg, 250);
 	const count = 360 / STEP_DEG;
-	const layers = LAYERS.map(([from, to], k) =>
+	const layers = LAYERS.map(({ from, to, reach }) =>
 		withoutSpikes(
 			Array.from({ length: count }, (_, i) => {
 				let best = 0;
@@ -98,16 +106,19 @@ const skylines = SPOTS.map((spot) => {
 				}
 				return best;
 			}),
-			[4, 2, 0][k]
+			reach
 		)
 	);
 	const start = Math.round((VIEWS[spot.id] - VIEW_DEG / 2) / STEP_DEG) + count;
 	const cut = layers.map((layer) =>
-		Array.from({ length: VIEW_DEG / STEP_DEG + 1 }, (_, i) =>
-			Number(layer[(start + i) % count].toFixed(2))
-		)
+		Array.from({ length: VIEW_DEG / STEP_DEG + 1 }, (_, i) => layer[(start + i) % count])
 	);
-	return [spot.id, { lookDeg: VIEWS[spot.id], layers: cut }];
+	const hidden = cut.map((layer, k) =>
+		layer.every((deg, i) => deg < LEAST_DEG + Math.max(0, ...cut.slice(0, k).map((nearer) => nearer[i])))
+	);
+	// Hundredths of a degree. A hidden layer is empty.
+	const small = cut.map((layer, k) => (hidden[k] ? [] : layer.map((deg) => Math.round(deg * 100))));
+	return [spot.id, { lookDeg: VIEWS[spot.id], layers: small }];
 });
 
 await writeFile('src/lib/surf/skylines.json', JSON.stringify(Object.fromEntries(skylines)));

@@ -17,8 +17,10 @@
 			const [x, y] = profileAt(along, 0.55, hollow);
 			// The height counts from the trough, at the board of the surfer.
 			const height = -(y + 0.18 * Math.min(1, Math.max(0, (x + 3.2) / 1.8)));
-			const calm = along > 0.7 ? Math.min(1, Math.max(0, (FOOT - x) / 0.5)) : 1;
-			return [FOOT - x, height * calm];
+			// The front goes down to the water at the foot. The lip above it does not.
+			const front = Math.min(1, Math.max(0, (along - 0.58) / 0.2));
+			const calm = Math.min(1, Math.max(0, (FOOT - x) / 0.5));
+			return [FOOT - x, height * (1 - front * (1 - calm))];
 		};
 		const points = Array.from({ length: 121 }, (_, i) => at(i / 120)).filter(([x]) => x > 0);
 		const top = points.reduce((high, point) => (point[1] < high[1] ? point : high));
