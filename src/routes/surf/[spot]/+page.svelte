@@ -8,6 +8,7 @@
 	import SurfChart from '$lib/components/surf-chart.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
 	import SurfDays from '$lib/components/surf-days.svelte';
+	import SurfHead from '$lib/components/surf-head.svelte';
 	import SurfPlace from '$lib/components/surf-place.svelte';
 	import SurfScene from '$lib/components/surf-scene.svelte';
 	import SurfWind from '$lib/components/surf-wind.svelte';
@@ -86,13 +87,10 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{spot.name} surf: {surf.heightM.toFixed(1)} m, {label.toLowerCase()}</title>
-	<meta
-		name="description"
-		content={`${spot.name}, ${spot.area}. ${waveWords(surf.heightM)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${Math.round(surf.waterC)} °C. ${spot.advice}`}
-	/>
-</svelte:head>
+<SurfHead
+	title={`${spot.name} surf: ${surf.heightM.toFixed(1)} m, ${label.toLowerCase()}`}
+	description={`${spot.name}, ${spot.area}. ${waveWords(surf.heightM)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${Math.round(surf.waterC)} °C. ${spot.advice}`}
+/>
 
 {#snippet fact(name: string, value: string, words: string)}
 	<div class="flex items-baseline justify-between gap-4 py-3">

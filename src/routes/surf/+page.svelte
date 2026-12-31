@@ -10,6 +10,7 @@
 	import SurfCard from '$lib/components/surf-card.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
 	import SurfFilters from '$lib/components/surf-filters.svelte';
+	import SurfHead from '$lib/components/surf-head.svelte';
 	import SurfRegions from '$lib/components/surf-regions.svelte';
 	import SurfTimeline from '$lib/components/surf-timeline.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -156,13 +157,10 @@
 	});
 </script>
 
-<svelte:head>
-	<title>Surf in South Africa: how big are the waves?</title>
-	<meta
-		name="description"
-		content="See how big the waves are at 26 surf beaches in South Africa, next to a surfer."
-	/>
-</svelte:head>
+<SurfHead
+	title="Surf in South Africa: how big are the waves?"
+	description="See how big the waves are at 26 surf beaches in South Africa, next to a surfer."
+/>
 
 {#snippet choice(
 	name: string,

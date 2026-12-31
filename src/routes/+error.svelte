@@ -2,11 +2,18 @@
 	import { page } from '$app/state';
 
 	const missing = $derived(page.status === 404);
-	const title = $derived(missing ? 'This place is not on the map' : 'The weather does not answer');
-	const description = $derived(
+	const surf = $derived(page.route.id?.startsWith('/surf'));
+	const title = $derived(
 		missing
-			? 'No place has this address. The home page shows Cape Town, and the search finds other places.'
-			: 'The weather service has a problem at this moment. Try again in a minute.'
+			? `This ${surf ? 'beach' : 'place'} is not on the map`
+			: `The ${surf ? 'surf forecast' : 'weather'} does not answer`
+	);
+	const description = $derived(
+		!missing
+			? 'The weather service has a problem at this moment. Try again in a minute.'
+			: surf
+				? 'No beach has this address. The surf page shows all the beaches.'
+				: 'No place has this address. The home page shows Cape Town, and the search finds other places.'
 	);
 </script>
 
@@ -34,7 +41,7 @@
 	<h1>{title}</h1>
 	<p>{description}</p>
 	{#if page.error?.message}<p class="cause">Error {page.status}: {page.error.message}</p>{/if}
-	<a href="/">Show Cape Town</a>
+	{#if surf}<a href="/surf">Show all beaches</a>{:else}<a href="/">Show Cape Town</a>{/if}
 </main>
 
 <style>

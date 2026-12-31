@@ -37,10 +37,15 @@ to move the model through the next five days.
 - The mountains behind each beach are the real ones. The scripts below calculate
   them, and the pictures of the map, from height data. Run them again only when
   a beach changes.
+- The browser puts the light of the real sun on the mountains
+  (`src/lib/surf/land.ts`). The forecast wind moves the clouds, the spray, and
+  the lines in the air (`src/lib/surf/life.ts`). Only the pictures in view move.
 
 ```sh
-bun scripts/coast/skylines.ts                             # src/lib/surf/skylines.json
-nix shell nixpkgs#libwebp -c bun scripts/coast/map.ts     # static/surf/*.webp
+# src/lib/surf/skylines.json and static/surf/land/*.webp
+nix shell nixpkgs#libwebp -c bun scripts/coast/skylines.ts
+# static/surf/*.webp
+nix shell nixpkgs#libwebp -c bun scripts/coast/map.ts
 ```
 
 ## Stack

@@ -110,7 +110,7 @@ const forecast = remember(FORECAST_TTL_MS, async (): Promise<{ updatedMs: number
 	return { updatedMs: Date.now(), spots };
 });
 
-const saltrSpot = remember(SALTR_TTL_MS, (id) => request<SaltrSpot>(`${SALTR_URL}/${id}`));
+const saltrSpot = remember(SALTR_TTL_MS, (id) => request<SaltrSpot>(`${SALTR_URL}/${id}`, 3000));
 
 /** From the present hour to the end of the fifth day. */
 const upcoming = (hours: SurfHour[], nowMs: number) =>
@@ -200,8 +200,8 @@ function fitTide(hours: SurfHour[], samples: SaltrSpot['forecast']): SurfHour[] 
 	return hours.map((hour, i) => ({ ...hour, tideM: level + size * hour.tideM + delay * change(i) }));
 }
 
-async function request<T>(url: string): Promise<T> {
-	const response = await fetch(url);
+async function request<T>(url: string, limitMs = 10_000): Promise<T> {
+	const response = await fetch(url, { signal: AbortSignal.timeout(limitMs) });
 	if (!response.ok) error(502, `${new URL(url).hostname} answered ${response.status}.`);
 	return (await response.json()) as T;
 }
