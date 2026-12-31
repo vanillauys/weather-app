@@ -182,21 +182,24 @@
 
 	$effect(() => {
 		if (!inView || !width || !scale || !above || !behind || !ahead) return;
-		const sharp = Math.min(2, devicePixelRatio);
+		// More pixels cost much work, and nobody sees them in a thing that moves.
+		const sharp = Math.min(1.5, devicePixelRatio);
 		const layers = ([[above, drawSky], [behind, drawBehind], [ahead, drawFront]] as const).map(([canvas, draw]) => {
 			canvas.width = width * sharp;
 			canvas.height = height * sharp;
 			return { ctx: canvas.getContext('2d')!, draw };
 		});
-		const paint = (t: number) => {
+		const paint = (t: number, frame = 0) => {
 			for (const { ctx, draw } of layers) {
+				// The clouds are slow.
+				if (draw === drawSky && frame % 8) continue;
 				ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
 				ctx.clearRect(0, 0, width, height);
 				draw(ctx, life, t);
 			}
 		};
-		if (lively && motionOk()) return play(paint);
 		paint(40);
+		if (lively && motionOk()) return play(paint);
 	});
 </script>
 
@@ -256,6 +259,8 @@
 <style>
 	.scene {
 		container-type: size;
+		/* The browser does no work for the pictures that are not in view. */
+		content-visibility: auto;
 		background: linear-gradient(var(--sky-top), var(--sky-mid) 45%, var(--sky-low) 88%);
 	}
 	.sun {

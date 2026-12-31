@@ -64,6 +64,13 @@ export function litClouds(
 	if (ready) return ready;
 	if (pictures.size > 40) pictures.clear();
 	const { width, height } = CLOUD;
+	/** The colour of the cloud for each amount of shade, from 0 to 4. */
+	const colours = Array.from({ length: 257 }, (_, i) => {
+		const light = Math.exp((-i / 64) * 0.5) * sunlight;
+		return sky.cloudShade.map(
+			(shade, c) => 255 * Math.min(1, shade * 0.95 + sky.cloudLit[c] * light) ** (1 / 2.2)
+		);
+	});
 	const lit = shapes().map((thick) => {
 		const canvas = document.createElement('canvas');
 		canvas.width = width;
@@ -79,11 +86,7 @@ export function litClouds(
 				const y = Math.round(Math.floor(i / width) - toSun.y * k * 5);
 				if (x >= 0 && x < width && y >= 0 && y < height) shade += thick[y * width + x];
 			}
-			const light = Math.exp(-shade * 0.5);
-			for (let c = 0; c < 3; c++) {
-				const value = sky.cloudShade[c] * 0.95 + sky.cloudLit[c] * light * sunlight;
-				picture.data[i * 4 + c] = 255 * Math.min(1, value) ** (1 / 2.2);
-			}
+			picture.data.set(colours[(shade * 64) | 0], i * 4);
 			picture.data[i * 4 + 3] = 255 * thick[i] * 0.94;
 		}
 		ctx.putImageData(picture, 0, 0);

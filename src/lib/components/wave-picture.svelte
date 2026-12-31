@@ -104,6 +104,8 @@
 </script>
 
 <script lang="ts">
+	import { motionOk } from '$lib/motion/gsap';
+	import { play } from '$lib/surf/life';
 	import type { WindState } from '$lib/surf/waves';
 
 	interface Props {
@@ -121,6 +123,16 @@
 	const id = $props.id();
 	const shape = $derived(shapeFor(hollow));
 	const size = $derived(heightM * scale);
+
+	let surfer: SVGSVGElement;
+	$effect(() => {
+		if (!lively || !motionOk()) return;
+		// The surfer goes up and down with the real time between two waves.
+		return play((t) => {
+			const up = Math.cos((2 * Math.PI * t) / periodS);
+			surfer.style.transform = `translateY(${(up * scale * 0.05).toFixed(2)}px) rotate(${(up * 0.2).toFixed(3)}deg)`;
+		});
+	});
 </script>
 
 <!-- The picture stands on the water. The text next to it says the same, so a screen reader skips it. -->
@@ -160,11 +172,9 @@
 		</g>
 	</svg>
 </svg>
-<!-- The surfer goes up and down with the real time between two waves. -->
 <svg
-	class={['surfer absolute inset-0', lively && 'lively']}
-	style:--period={`${periodS}s`}
-	style:--rise={`${scale * 0.05}px`}
+	bind:this={surfer}
+	class={['absolute inset-0', lively && 'will-change-transform']}
 	width="100%"
 	height="100%"
 	overflow="visible"
@@ -198,18 +208,6 @@
 		transition:
 			transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
 			scale 900ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.surfer.lively {
-		animation: float var(--period) ease-in-out infinite;
-	}
-	@keyframes float {
-		0%,
-		100% {
-			transform: translateY(var(--rise));
-		}
-		50% {
-			transform: translateY(calc(-1 * var(--rise))) rotate(-0.4deg);
-		}
 	}
 	/* A new picture starts with a flat sea. */
 	@starting-style {
@@ -261,9 +259,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.wave {
 			transition: none;
-		}
-		.surfer.lively {
-			animation: none;
 		}
 	}
 </style>

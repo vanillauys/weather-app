@@ -62,7 +62,7 @@ function strokes(ctx: CanvasRenderingContext2D, colour: string, width: number, s
 function ripples(ctx: CanvasRenderingContext2D, life: Life, t: number, top: number, bottom: number, from: number) {
 	const { width, acrossKmh, sunX, sunDeg, sunlight, seed } = life;
 	const deep = bottom - top;
-	const count = Math.round(Math.min(420, (width * deep) / 85));
+	const count = Math.round(Math.min(280, (width * deep) / 85));
 	const steps = 4;
 	const [light, dark, glints] = Array.from({ length: 3 }, () =>
 		Array.from({ length: steps }, () => new Path2D())
@@ -310,19 +310,22 @@ export function drawFront(ctx: CanvasRenderingContext2D, life: Life, t: number) 
 	wind(ctx, life, t, true);
 }
 
-const playing = new Set<(t: number) => void>();
+type Draw = (t: number, frame: number) => void;
+const playing = new Set<Draw>();
 let last = 0;
+let frame = 0;
 function tick(now: number) {
 	if (!playing.size) return;
 	requestAnimationFrame(tick);
 	// Half of the frames is enough for water, and leaves the computer quiet.
 	if (now - last < 30) return;
 	last = now;
-	for (const draw of playing) draw(now / 1000);
+	frame++;
+	for (const draw of playing) draw(now / 1000, frame);
 }
 
 /** Calls `draw` again and again, with the time in seconds. One clock moves all the pictures. */
-export function play(draw: (t: number) => void): () => void {
+export function play(draw: Draw): () => void {
 	playing.add(draw);
 	if (playing.size === 1) requestAnimationFrame(tick);
 	return () => playing.delete(draw);
