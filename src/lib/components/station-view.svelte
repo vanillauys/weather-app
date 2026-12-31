@@ -100,27 +100,41 @@
 						Close map
 					</button>
 				{:else}
-					<div class="controls" hidden={!supported}>
-						<button type="button" class="turn" onclick={() => stage.turn(45)}>
-							{@render compassNeedle()}
-							<span class="sr-only">Turn the model.</span>
-							<span class="text">Facing {compass(heading)}</span>
-						</button>
-						<button type="button" onclick={toggleMotion} aria-pressed={!station.moving}>
-							<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+					<div class="controls">
+						<a href="/surf">
+							<svg viewBox="-3 -8 74 56" width="26" height="24" aria-hidden="true">
 								<path
-									d="M3 9h10a3 3 0 1 0-2.8-4M3 13h15a3 3 0 1 1-2.8 4M3 17h7"
+									d="M1 40C17 39 29 33 29 23 29 15 22 11 15 14 10 16 8 20 7 25 3 12 13 1 29 1 46 1 47 28 67 40Z"
 									fill="none"
 									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
+									stroke-width="5.5"
+									stroke-linejoin="round"
 								/>
-								{#if !station.moving}
-									<path d="M4 21L20 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-								{/if}
 							</svg>
-							<span class="text">Still scene</span>
-						</button>
+							Surf
+						</a>
+						{#if supported}
+							<button type="button" class="turn" onclick={() => stage.turn(45)}>
+								{@render compassNeedle()}
+								<span class="sr-only">Turn the model.</span>
+								<span class="text">Facing {compass(heading)}</span>
+							</button>
+							<button type="button" onclick={toggleMotion} aria-pressed={!station.moving}>
+								<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+									<path
+										d="M3 9h10a3 3 0 1 0-2.8-4M3 13h15a3 3 0 1 1-2.8 4M3 17h7"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+									/>
+									{#if !station.moving}
+										<path d="M4 21L20 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+									{/if}
+								</svg>
+								<span class="text">Still scene</span>
+							</button>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -237,10 +251,7 @@
 		color: var(--ink-upper);
 		transition: color 400ms ease;
 	}
-	.controls[hidden] {
-		display: none;
-	}
-	.controls button {
+	.controls :is(a, button) {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -253,7 +264,7 @@
 		pointer-events: auto;
 		cursor: pointer;
 	}
-	.controls button:hover,
+	.controls :is(a, button):hover,
 	.controls button[aria-pressed='true'] {
 		background: color-mix(in oklab, currentColor 14%, transparent);
 	}

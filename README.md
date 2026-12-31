@@ -21,6 +21,18 @@ to move the model through the next five days.
 - "Still scene" stops all motion. The page also follows the
   `prefers-reduced-motion` setting of the device.
 
+## Surf
+
+- `/surf` shows the wave height at 26 beaches in South Africa. The map and the
+  list follow each other. One timeline changes both.
+- `/surf/{id}` shows one beach, for example `/surf/muizenberg-beach`. The list
+  of the beaches is in `src/lib/surf/spots.ts`.
+- The wave height is an estimate for the beach. `src/lib/surf/waves.ts`
+  calculates it from the forecast for open water.
+- The picture shows a typical wave for the type of beach. No data exists for
+  the sea floor.
+- All the pictures in the list have one scale.
+
 ## Stack
 
 - SvelteKit 2 + Svelte 5 (runes), Tailwind v4.
@@ -35,10 +47,18 @@ to move the model through the next five days.
 | Search for a town, a park, or a mountain | Open-Meteo geocoding (GeoNames) | none |
 | Search for a landmark or a region | Wikipedia, directly from the browser | none |
 | Shape of the land | Terrain Tiles on AWS | none |
+| Surf: waves, wind, water, UV | Open-Meteo | none |
+| Surf: score and tide | Saltr | none |
+| Surf: map | Google Maps, directly from the browser | `PUBLIC_GOOGLE_MAPS_API_KEY` |
 
 ## Configuration
 
-The app needs one runtime environment variable: `OPENWEATHER_API_KEY`.
+The app needs two runtime environment variables:
+
+- `OPENWEATHER_API_KEY`: only the server uses this key.
+- `PUBLIC_GOOGLE_MAPS_API_KEY`: the browser gets this key, so the Google Cloud
+  project must restrict it to the websites of this app. Without the key, the
+  surf list works and the map does not show.
 
 ## Agents
 
@@ -51,7 +71,7 @@ The app needs one runtime environment variable: `OPENWEATHER_API_KEY`.
 
 ```sh
 bun install
-bun run dev:op   # op run injects the OpenWeather key from 1Password
+bun run dev:1password   # op run injects the two keys from 1Password
 bun run check    # type-check - the verification gate
 ```
 
