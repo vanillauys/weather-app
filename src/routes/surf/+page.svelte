@@ -281,7 +281,7 @@
 						</li>
 					{/each}
 					<!-- The last beach can also stop at the left side of a phone. -->
-					{#if strip}<li class="w-12 flex-none" aria-hidden="true"></li>{/if}
+					{#if strip}<li class="w-[max(3.25rem,100vw-21.75rem)] flex-none" aria-hidden="true"></li>{/if}
 				</ul>
 			</section>
 		{/each}

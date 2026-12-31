@@ -156,6 +156,18 @@
 		fly({ k: CLOSE, x: pin.x, y: pin.y + 40 / CLOSE });
 	}
 
+	/** The areas of two dots can overlap. A tap goes to the nearest dot, a tap on a label to its beach. */
+	function tap(event: MouseEvent, id: string) {
+		// The keyboard sends a click without a position.
+		if (!event.detail || (event.target as Element).closest('.pill')) return select(id);
+		const box = host.getBoundingClientRect();
+		const far = (pin: Point) => {
+			const { x, y } = onScreen(pin);
+			return Math.hypot(event.clientX - box.left - x, event.clientY - box.top - y);
+		};
+		select(pins.reduce((best, pin) => (far(pin) < far(best) ? pin : best)).spot.id);
+	}
+
 	function select(id: string) {
 		const pin = pinOf(id);
 		// Two beaches at one place need a closer map.
@@ -369,7 +381,7 @@
 				class={['pin', active && 'active', y > tools && 'pointer-events-none opacity-0']}
 				data-label={surfLabel(heights[id], minLabel)}
 				style:transform={`translate(${x}px, ${y}px)`}
-				onclick={() => select(id)}
+				onclick={(event) => tap(event, id)}
 				onfocus={(event) => event.currentTarget.matches(':focus-visible') && onselect(id)}
 				ondblclick={(event) => event.stopPropagation()}
 				title={name}
