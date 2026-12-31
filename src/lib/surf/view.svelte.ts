@@ -1,7 +1,9 @@
 import { createContext } from 'svelte';
 import { fmtDayLong, fmtTime, fmtWeekdayAt } from '$lib/weather/format';
-import { sunTimes } from '$lib/weather/sun';
+import { skyCss, skyFor } from '$lib/weather/sky';
+import { sunAt, sunTimes } from '$lib/weather/sun';
 import { DAY_MS, HOUR_MS } from '$lib/weather/timeline';
+import type { Region } from './coast-map';
 import { placeOf, SPOTS } from './spots';
 
 /** South Africa has one time zone and no summer time. */
@@ -16,6 +18,8 @@ const LIGHT = placeOf(SPOTS.find((spot) => spot.id === 'muizenberg-beach')!);
 export interface SurfDay {
 	label: string;
 	longLabel: string;
+	/** "today", or "on Friday". */
+	inText: string;
 	/** The hours with daylight that are not over yet. */
 	hours: number[];
 }
@@ -35,6 +39,7 @@ function surfDays(nowMs: number): SurfDay[] {
 		days.push({
 			label: i === 0 ? 'Today' : fmtWeekdayAt(startMs, SAST_SECONDS),
 			longLabel: fmtDayLong(startMs, SAST_SECONDS),
+			inText: i === 0 ? 'today' : `on ${fmtDayLong(startMs, SAST_SECONDS).split(' ')[0]}`,
 			hours
 		});
 	}
@@ -52,6 +57,7 @@ export class SurfView {
 	/** A phone shows the list or the map. A wide screen shows both. */
 	mode = $state<'list' | 'map'>('list');
 	activeId = $state<string | null>(null);
+	region = $state<Region>('Whole coast');
 
 	constructor(now: () => number) {
 		this.#now = now;
@@ -64,6 +70,13 @@ export class SurfView {
 	readonly day = $derived(this.days.find((day) => this.ms <= day.hours.at(-1)!) ?? this.days[0]);
 	readonly live = $derived.by(() => this.ms <= this.#now());
 	readonly timeText = $derived(this.live ? 'Now' : fmtTime(this.ms, SAST_SECONDS));
+
+	/** The colour of a clear sky at each hour of the day, near the horizon. */
+	readonly ribbon = $derived(
+		this.day.hours
+			.map((ms) => skyCss(skyFor(sunAt(LIGHT, ms).altitude, { kind: 'clear', cloudPercent: 0 })).horizon)
+			.join()
+	);
 
 	/** The nearest hour that the timeline has. */
 	#nearest(ms: number | null): number {
@@ -88,6 +101,11 @@ export class SurfView {
 
 	settle() {
 		this.#settledMs = this.#chosenMs;
+	}
+
+	openRegion(region: Region) {
+		this.region = region;
+		this.activeId = null;
 	}
 
 	/** Open another day at the same time of the day. */

@@ -31,16 +31,20 @@
 		--ring: oklch(0.45 0.09 230);
 		--time: oklch(0.53 0.185 36);
 	}
+	/* --bar is a darker step for a bar on white. */
 	.surf :global([data-label='Gentle']) {
 		--label: oklch(0.8 0.12 190);
 		--label-ink: var(--foreground);
+		--bar: oklch(0.67 0.115 195);
 	}
 	.surf :global([data-label='Medium']) {
 		--label: oklch(0.84 0.15 85);
 		--label-ink: var(--foreground);
+		--bar: oklch(0.76 0.155 72);
 	}
 	.surf :global([data-label='Powerful']) {
 		--label: oklch(0.57 0.2 27);
 		--label-ink: #fff;
+		--bar: oklch(0.55 0.2 27);
 	}
 </style>

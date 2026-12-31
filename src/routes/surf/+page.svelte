@@ -5,67 +5,71 @@
 	import { onMount, tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { MediaQuery } from 'svelte/reactivity';
+	import CoastMap from '$lib/components/coast-map.svelte';
+	import SurfAnswer from '$lib/components/surf-answer.svelte';
+	import SurfCard from '$lib/components/surf-card.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
-	import SurfMap from '$lib/components/surf-map.svelte';
-	import SurfRow from '$lib/components/surf-row.svelte';
+	import SurfRegions from '$lib/components/surf-regions.svelte';
 	import SurfTimeline from '$lib/components/surf-timeline.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import { motionOk } from '$lib/motion/gsap';
-	import { SPOTS, type SurfSpot } from '$lib/surf/spots';
+	import { beginnerChoices, momentOf } from '$lib/surf/answer';
+	import { regionOf, spotsIn } from '$lib/surf/coast-map';
+	import { findSpot, SPOTS, type SurfSpot } from '$lib/surf/spots';
 	import { getSurfView } from '$lib/surf/view.svelte';
 	import { surfLabel, type SurfLabel } from '$lib/surf/waves';
-	import { HOUR_MS } from '$lib/weather/timeline';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const view = getSurfView();
 
-	const at = (ms: number) => Math.round((ms - data.coast.firstMs) / HOUR_MS);
-	/** The forecast of each beach at the time on the timeline. */
-	const now = $derived.by(() => {
-		const hour = at(view.ms);
-		return Object.fromEntries(
-			Object.entries(data.coast.spots).map(([id, lists]) => [
-				id,
-				Object.fromEntries(
-					Object.entries(lists).map(([name, values]) => [name, values[hour]])
-				) as Record<keyof typeof lists, number>
-			])
-		);
-	});
-
-	const WATER = 44;
-	/** The height of a picture in pixels, without the water and the line of text at the top. */
-	const WAVE_SPACE = 176 - WATER - 40;
-	// All the pictures have one scale for all five days, so a bigger wave always looks bigger.
-	const scale = $derived(
-		WAVE_SPACE /
-			(1.08 * Math.max(...Object.values(data.coast.spots).flatMap(({ heightM }) => heightM)))
+	const heights = $derived(
+		Object.fromEntries(SPOTS.map(({ id }) => [id, momentOf(data.coast, id, view.ms).heightM]))
 	);
+	const mostM = $derived(Math.max(...Object.values(data.coast.spots).flatMap(({ heightM }) => heightM)));
 	let openId = $state<string | null>(null);
 
 	const wide = new MediaQuery('min-width: 64rem', false);
 	const hover = new MediaQuery('hover: hover', false);
+	/** The row to swipe, below the map of a phone. */
+	const strip = $derived(!wide.current && view.mode === 'map');
+
+	const spots = $derived(spotsIn(view.region));
+	const choices = $derived(beginnerChoices(data.coast, spots, view.day.hours));
+	/** The answer shows this beach, so the list does not show it again. */
+	const answerId = $derived(strip || view.order === 'coast' ? null : choices[0]?.spot.id);
 
 	const NOTES: Record<SurfLabel, string> = {
-		Gentle: 'Small waves. Best for a beginner.',
-		Medium: 'For surfers with some practice.',
-		Powerful: 'For experienced surfers only.'
+		Gentle: 'Small waves, best for a beginner',
+		Medium: 'For surfers with some practice',
+		Powerful: 'For experienced surfers only'
 	};
-	type Item = { id: string; title: string; note?: string; label?: SurfLabel; spot?: SurfSpot };
+	interface Item {
+		id: string;
+		title: string;
+		note?: string;
+		label?: SurfLabel;
+		spot?: SurfSpot;
+		small?: boolean;
+		full?: boolean;
+	}
 	const items = $derived.by((): Item[] => {
-		const rows = SPOTS.map((spot) => {
-			const height = data.coast.spots[spot.id].heightM[at(view.settledMs)];
-			return { spot, height, label: surfLabel(height, spot.minLabel) };
-		});
+		const rows = spots
+			.filter((spot) => spot.id !== answerId)
+			.map((spot) => {
+				const height = momentOf(data.coast, spot.id, view.settledMs).heightM;
+				return { spot, height, label: surfLabel(height, spot.minLabel) };
+			});
+		// The neighbour of a beach on the map is also its neighbour in the row.
+		if (strip) return rows.map(({ spot }) => ({ id: spot.id, title: spot.name, spot }));
 		const groups: [Omit<Item, 'id'>, typeof rows][] =
 			view.order === 'size'
 				? (Object.keys(NOTES) as SurfLabel[]).map((label) => [
 						{ title: label, note: NOTES[label], label },
 						rows.filter((row) => row.label === label).sort((a, b) => a.height - b.height)
 					])
-				: [...new Set(SPOTS.map((spot) => spot.area))].map((area) => [
+				: [...new Set(spots.map((spot) => spot.area))].map((area) => [
 						{ title: area },
 						rows.filter((row) => row.spot.area === area)
 					]);
@@ -73,17 +77,24 @@
 			.filter(([, inside]) => inside.length)
 			.flatMap(([heading, inside]) => [
 				{ id: `group-${heading.title}`, ...heading },
-				...inside.map(({ spot }) => ({ id: spot.id, title: spot.name, spot }))
+				...inside.map(({ spot, label }, i) => {
+					// This page is for beginners, so a beach for experts gets less space.
+					const small = view.order === 'size' && label === 'Powerful';
+					// An odd number of pictures starts with a wide one, so no hole stays in the grid.
+					return { id: spot.id, title: spot.name, spot, small, full: !small && !i && inside.length % 2 === 1 };
+				})
 			]);
 	});
-	const firstId = $derived(items.find((item) => item.spot)!.id);
-	const activeId = $derived(view.activeId ?? firstId);
+	const activeId = $derived(
+		view.activeId ?? answerId ?? choices[0]?.spot.id ?? items.find((item) => item.spot)!.id
+	);
 
-	let list: HTMLUListElement;
+	let list: HTMLElement;
 	let settling: ReturnType<typeof setTimeout>;
 
 	function show(id: string, behavior: ScrollBehavior) {
-		const item = list.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
+		const item = list.querySelector<HTMLElement>(`[data-id="${id}"]`);
+		if (!item) return;
 		const space = list.clientHeight - item.offsetHeight;
 		list.scrollTo({ left: item.offsetLeft - 16, top: item.offsetTop - space / 2, behavior });
 	}
@@ -91,20 +102,31 @@
 	/** After a swipe, the map goes to the first beach in view. A mouse selects with the pointer. */
 	function follow() {
 		clearTimeout(settling);
-		if (wide.current ? hover.current : view.mode === 'list') return;
+		if (wide.current ? hover.current : !strip) return;
 		settling = setTimeout(() => {
-			const spots = [...list.querySelectorAll<HTMLElement>('[data-id]')];
 			const gap = (el: HTMLElement) =>
 				wide.current
 					? Math.abs(el.offsetTop + el.offsetHeight / 2 - list.scrollTop - list.clientHeight / 2)
 					: Math.abs(el.offsetLeft - 16 - list.scrollLeft);
-			const nearest = spots.reduce((best, el) => (gap(el) < gap(best) ? el : best));
+			const nearest = [...list.querySelectorAll<HTMLElement>('[data-id]')].reduce((best, el) =>
+				gap(el) < gap(best) ? el : best
+			);
 			view.activeId = nearest.dataset.id!;
 		}, 120);
 	}
 
-	function select(id: string) {
+	async function select(id: string) {
+		const spot = findSpot(id)!;
+		if (!spots.includes(spot)) view.openRegion(regionOf(spot));
 		view.activeId = id;
+		await tick();
+		show(id, motionOk() ? 'smooth' : 'instant');
+	}
+
+	async function setOpen(id: string | null) {
+		openId = id;
+		if (!id) return;
+		await tick();
 		show(id, motionOk() ? 'smooth' : 'instant');
 	}
 
@@ -112,12 +134,6 @@
 		view.mode = mode;
 		await tick();
 		show(activeId, 'instant');
-	}
-
-	function setOrder(order: typeof view.order) {
-		view.order = order;
-		view.activeId = null;
-		list.scrollTo({ left: 0, top: 0 });
 	}
 
 	onMount(() => {
@@ -158,14 +174,6 @@
 		{/each}
 	</ToggleGroup.Root>
 {/snippet}
-{#snippet orderChoice()}
-	{@render choice(
-		'Order of the beaches',
-		[['size', 'Small first'], ['coast', 'Along the coast']],
-		() => view.order,
-		(order) => setOrder(order as typeof view.order)
-	)}
-{/snippet}
 
 <!-- A phone shows the list, or the map with a row to swipe. A wide screen shows the map and the list. -->
 <main
@@ -194,7 +202,6 @@
 				(mode) => setMode(mode as typeof view.mode)
 			)}
 		</div>
-		<div class="max-lg:hidden">{@render orderChoice()}</div>
 	</header>
 
 	<div
@@ -203,57 +210,75 @@
 			view.mode === 'list' && 'max-lg:hidden'
 		]}
 	>
-		<SurfMap
-			{now}
-			{activeId}
-			{openId}
-			shown={wide.current || view.mode === 'map'}
-			overview={wide.current && !view.activeId}
-			onselect={select}
-		/>
+		<CoastMap {heights} {activeId} {openId} onselect={select} />
 	</div>
 
-	<ul
+	<div
 		bind:this={list}
 		onscroll={follow}
 		class={[
-			'list relative grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] content-start items-start gap-4 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-8 [scrollbar-width:thin] lg:col-start-2 lg:row-start-2 lg:px-7',
-			view.mode === 'map' &&
-				'strip max-lg:flex max-lg:snap-x max-lg:snap-mandatory max-lg:scroll-pl-4 max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:pt-1.5 max-lg:pb-4 max-lg:[scrollbar-width:none]'
+			'list @container relative min-w-0 overscroll-contain px-4 lg:col-start-2 lg:row-start-2 lg:px-7',
+			strip
+				? 'strip snap-x snap-mandatory scroll-pl-4 overflow-x-auto overflow-y-hidden pt-1.5 pb-4 [scrollbar-width:none]'
+				: 'overflow-x-hidden overflow-y-auto pb-8 [scrollbar-width:thin]'
 		]}
 	>
-		<li class="col-span-full pt-1 lg:hidden [.strip>&]:hidden">{@render orderChoice()}</li>
-		{#each items as item (item.id)}
-			<li
-				class={item.spot
-					? 'min-w-0 max-lg:[.strip>&]:w-[min(20rem,calc(100%-3rem))] max-lg:[.strip>&]:flex-none max-lg:[.strip>&]:snap-start'
-					: 'sticky top-0 z-10 col-span-full -mx-4 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-3 -mb-2 lg:-mx-7 lg:px-7 max-lg:[.strip>&]:hidden'}
-				data-id={item.spot?.id}
-				animate:flip={{ duration: () => (motionOk() ? 300 : 0) }}
-			>
-				{#if item.spot}
-					{@const id = item.spot.id}
-					<SurfRow
-						spot={item.spot}
-						now={now[id]}
-						{scale}
-						depth={WATER}
-						active={id === activeId}
-						bind:open={() => openId === id, (open) => (openId = open ? id : null)}
-						onactive={() => (view.activeId = id)}
-					/>
-				{:else}
-					{#if item.label}
-						<i class="size-2.5 rounded-full bg-(--label)" data-label={item.label}></i>
+		{#if !strip}
+			<div class="regions -mx-4 mb-4 lg:hidden">
+				<SurfRegions class="px-4" />
+			</div>
+			<SurfAnswer coast={data.coast} {spots} {choices} listed={!!answerId} onselect={select} />
+			<div class="mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<h2 class="font-display text-2xl font-bold">
+					{view.region === 'Whole coast' ? 'All beaches' : view.region}
+				</h2>
+				{@render choice(
+					'Order of the beaches',
+					[['size', 'Small first'], ['coast', 'Along the coast']],
+					() => view.order,
+					(order) => (view.order = order as typeof view.order)
+				)}
+			</div>
+		{/if}
+		<ul class={strip ? 'flex w-max gap-3' : 'grid grid-cols-12 items-start gap-3 @lg:gap-4'}>
+			{#each items as item (item.id)}
+				<li
+					class={!item.spot
+						? 'sticky top-0 z-10 col-span-full -mx-4 -mb-1 flex items-baseline gap-2.5 bg-background px-4 pt-5 pb-2.5 lg:-mx-7 lg:px-7'
+						: strip
+							? 'w-[min(20rem,100vw-5rem)] flex-none snap-start'
+							: item.full || openId === item.id
+								? 'col-span-full'
+								: item.small
+									? 'col-span-6 @lg:col-span-4 @4xl:col-span-3'
+									: 'col-span-full @lg:col-span-6'}
+					data-id={item.spot?.id}
+					animate:flip={{ duration: () => (motionOk() ? 300 : 0) }}
+				>
+					{#if item.spot}
+						{@const id = item.spot.id}
+						<SurfCard
+							spot={item.spot}
+							at={(ms) => momentOf(data.coast, id, ms)}
+							{mostM}
+							small={!!item.small}
+							active={id === activeId}
+							bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
+							onactive={() => (view.activeId = id)}
+						/>
+					{:else}
+						{#if item.label}
+							<i class="size-2.5 rounded-full bg-(--label)" data-label={item.label}></i>
+						{/if}
+						<h3 class="font-display text-lg font-bold">{item.title}</h3>
+						<span class="text-sm text-muted-foreground">{item.note}</span>
 					{/if}
-					<h2 class="font-display text-lg font-bold">{item.title}</h2>
-					<span class="text-sm text-muted-foreground">{item.note}</span>
-				{/if}
-			</li>
-		{/each}
-		<!-- The last beach can also stop at the left side of a phone. -->
-		<li class="hidden w-12 flex-none max-lg:[.strip>&]:block" aria-hidden="true"></li>
-	</ul>
+				</li>
+			{/each}
+			<!-- The last beach can also stop at the left side of a phone. -->
+			{#if strip}<li class="w-12 flex-none" aria-hidden="true"></li>{/if}
+		</ul>
+	</div>
 
 	<div class="border-t px-4 pt-3 pb-2 lg:col-span-2 lg:px-7">
 		<SurfTimeline />
@@ -262,6 +287,12 @@
 </main>
 
 <style>
+	.regions {
+		--chip: var(--muted);
+		--chip-hover: oklch(0.89 0.02 85);
+		--chip-on: var(--foreground);
+		--chip-ink: var(--background);
+	}
 	/* The beach that the map shows. The list of a phone has no map next to it. */
 	.list :global([data-active]) {
 		outline: 2px solid var(--foreground);

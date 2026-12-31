@@ -96,6 +96,7 @@ export function surfAt(hours: SurfHour[], ms: number): SurfHour {
 export interface TideTurn {
 	kind: 'High' | 'Low';
 	ms: number;
+	tideM: number;
 }
 
 /** The high and low tides after a moment. */
@@ -105,31 +106,31 @@ export function tideTurns(hours: SurfHour[], afterMs: number): TideTurn[] {
 		const [a, b, c] = [hours[i - 1].tideM, hours[i].tideM, hours[i + 1].tideM];
 		if ((b - a) * (c - b) > 0 || a === b) continue;
 		// The top of the parabola through the three hours.
-		const ms = hours[i].ms + ((a - c) / (2 * (a - 2 * b + c))) * 3_600_000;
-		if (ms > afterMs) turns.push({ kind: b > a ? 'High' : 'Low', ms });
+		const t = (a - c) / (2 * (a - 2 * b + c));
+		const ms = hours[i].ms + t * 3_600_000;
+		const tideM = b + ((c - a) * t) / 4;
+		if (ms > afterMs) turns.push({ kind: b > a ? 'High' : 'Low', ms, tideM });
 	}
 	return turns;
 }
 
-/** The longest run of daylight hours with clean wind, inside one day. */
-export function bestHours(
-	hours: SurfHour[],
-	facingDeg: number,
-	sunriseMs: number,
-	sunsetMs: number
-): { startMs: number; endMs: number } | null {
-	let best: { startMs: number; endMs: number } | null = null;
+/** The first and the last hour of a time that is good for surfing. */
+export interface Span {
+	startMs: number;
+	endMs: number;
+}
+
+/** The longest run of hours that pass the test. A run has at least two hours. */
+export function longestRun(hours: number[], good: (ms: number) => boolean): Span | null {
+	let best: Span | null = null;
 	let startMs: number | null = null;
-	for (const hour of hours) {
-		if (hour.ms < sunriseMs || hour.ms > sunsetMs) continue;
-		if (windState(hour.windDeg, hour.windKmh, facingDeg) !== 'clean') {
+	for (const ms of hours) {
+		if (!good(ms)) {
 			startMs = null;
 			continue;
 		}
-		startMs ??= hour.ms;
-		if (hour.ms - startMs > (best ? best.endMs - best.startMs : 0)) {
-			best = { startMs, endMs: hour.ms };
-		}
+		startMs ??= ms;
+		if (ms - startMs > (best ? best.endMs - best.startMs : 0)) best = { startMs, endMs: ms };
 	}
 	return best;
 }

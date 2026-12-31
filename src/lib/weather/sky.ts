@@ -121,7 +121,10 @@ const mixLab = (a: Lab, b: Lab, t: number): Lab => [
 ];
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
-export function skyFor(sunAltitude: number, conditions: Conditions): Sky {
+export function skyFor(
+	sunAltitude: number,
+	conditions: Pick<Conditions, 'kind' | 'cloudPercent'>
+): Sky {
 	const next = KEYS.findIndex((key) => key.altitude >= sunAltitude);
 	const b = next === -1 ? KEYS[KEYS.length - 1] : KEYS[next];
 	const a = next <= 0 ? b : KEYS[next - 1];
@@ -231,6 +234,8 @@ function inkOn(...behind: Lab[]): { ink: string; dark: boolean } {
 export interface SkyCss {
 	style: string;
 	themeColor: string;
+	/** The colour of the sky near the horizon. */
+	horizon: string;
 	/** "day" has dark ink on paper panels. "night" has light ink. */
 	tone: 'day' | 'night';
 	/** The ink in the upper part of the page, for the 3D stage. */
@@ -249,6 +254,7 @@ export function skyCss(sky: Sky): SkyCss {
 			`--ink-lower:${lower.ink}`
 		].join(';'),
 		themeColor: hex(sky.top),
+		horizon: css(mixLab(sky.mid, sky.low, 0.5)),
 		tone: upper.dark ? 'day' : 'night',
 		darkInk: lower.dark
 	};

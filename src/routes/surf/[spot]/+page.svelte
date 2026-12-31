@@ -1,31 +1,23 @@
 <script lang="ts">
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import SunriseIcon from '@lucide/svelte/icons/sunrise';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import SurfAir from '$lib/components/surf-air.svelte';
 	import SurfCamera from '$lib/components/surf-camera.svelte';
+	import SurfChart from '$lib/components/surf-chart.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
-	import SurfTimeline from '$lib/components/surf-timeline.svelte';
+	import SurfDays from '$lib/components/surf-days.svelte';
+	import SurfPlace from '$lib/components/surf-place.svelte';
+	import SurfScene from '$lib/components/surf-scene.svelte';
 	import SurfWind from '$lib/components/surf-wind.svelte';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import { Button } from '$lib/components/ui/button';
-	import * as Item from '$lib/components/ui/item';
-	import WavePicture from '$lib/components/wave-picture.svelte';
-	import { placeOf, SPOTS } from '$lib/surf/spots';
+	import { advise } from '$lib/surf/answer';
+	import { SPOTS } from '$lib/surf/spots';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
-	import {
-		bestHours,
-		breakerHeight,
-		surfAt,
-		surfLabel,
-		tideTurns,
-		waveWords
-	} from '$lib/surf/waves';
+	import { breakerHeight, surfAt, surfLabel, waveWords } from '$lib/surf/waves';
 	import { compass, fmtTime } from '$lib/weather/format';
-	import { skyCss, skyFor } from '$lib/weather/sky';
-	import { sunAt } from '$lib/weather/sun';
-	import { conditionsAt } from '$lib/weather/timeline';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -34,32 +26,31 @@
 
 	const spot = $derived(data.spot);
 	const hours = $derived(data.beach.hours);
-	const heightAt = (ms: number) => {
-		const { openM, periodS, fromDeg } = surfAt(hours, ms);
-		return breakerHeight(openM, periodS, fromDeg, spot.facingDeg);
+	const at = (ms: number) => {
+		const surf = surfAt(hours, ms);
+		return { ...surf, heightM: breakerHeight(surf.openM, surf.periodS, surf.fromDeg, spot.facingDeg) };
 	};
-	const surf = $derived(surfAt(hours, view.ms));
-	const height = $derived(heightAt(view.ms));
-	const label = $derived(surfLabel(height, spot.minLabel));
-	const wear = $derived(
-		[
-			surf.waterC < 20 ? 'Long wetsuit' : surf.waterC < 23 ? 'Short wetsuit' : 'Swimwear',
-			surf.uv >= 3 ? ' and sunscreen' : ''
-		].join('')
+	const heightAt = (ms: number) => at(ms).heightM;
+	const surf = $derived(at(view.ms));
+	const label = $derived(surfLabel(surf.heightM, spot.minLabel));
+	const mostM = $derived(Math.max(...view.days.flatMap((day) => day.hours.map(heightAt))));
+	const period = $derived(Math.round(surf.periodS));
+
+	const advice = $derived(advise(spot, view.day.hours, at, view.day.inText));
+	/** Without good hours on this day, the next day that has some. */
+	const better = $derived(
+		advice.span
+			? null
+			: view.days.find((day) => day !== view.day && advise(spot, day.hours, at, day.inText).span)
 	);
-	const tides = $derived(tideTurns(hours, view.ms).slice(0, 2));
-	const best = $derived(
-		bestHours(hours, spot.facingDeg, view.day.hours[0], view.day.hours.at(-1)!)
-	);
-	const day = $derived(view.day.label === 'Today' ? 'today' : `on ${view.day.longLabel.split(' ')[0]}`);
-	const sky = $derived(
-		skyCss(skyFor(sunAt(placeOf(spot), view.ms).altitude, conditionsAt(data.weather, view.ms)))
+	const inSpan = $derived(
+		advice.span && view.ms >= advice.span.startMs && view.ms <= advice.span.endMs
 	);
 
-	const at = $derived(SPOTS.indexOf(SPOTS.find(({ id }) => id === spot.id)!));
+	const index = $derived(SPOTS.findIndex(({ id }) => id === spot.id));
 	const neighbours = $derived([
-		{ way: 'Previous', beach: SPOTS[at - 1], Icon: ChevronLeftIcon },
-		{ way: 'Next', beach: SPOTS[at + 1], Icon: ChevronRightIcon }
+		{ way: 'Previous', beach: SPOTS[index - 1], Icon: ChevronLeftIcon },
+		{ way: 'Next', beach: SPOTS[index + 1], Icon: ChevronRightIcon }
 	]);
 
 	$effect(() => {
@@ -67,13 +58,21 @@
 		view.activeId = spot.id;
 	});
 
+	const wide = new MediaQuery('min-width: 64rem', false);
 	let hero = $state({ width: 0, height: 0 });
 	/** The height of the text on the sky. */
 	let head = $state(0);
-	const WATER = 56;
-	const most = $derived(Math.max(...view.days.flatMap((day) => day.hours.map(heightAt))));
-	/** The biggest wave of the five days fills the space below the text. */
-	const scale = $derived((hero.height - head - WATER) / Math.max(2.8, most * 1.08));
+	const FRONT = 52;
+	/** The place of the surfer, in percent from the left. */
+	const place = $derived(wide.current ? 53 : 8);
+	/** The biggest wave of the five days has space next to the text, or below it on a phone. */
+	const scale = $derived(
+		Math.min(
+			(hero.height * (wide.current ? 0.7 : 1) - (wide.current ? 0 : head) - FRONT) /
+				Math.max(2.6, mostM * 1.1),
+			(hero.width * (0.94 - place / 100)) / (0.7 + 1.3 * Math.max(1.6, mostM))
+		)
+	);
 
 	let start: Touch | null = null;
 	function swipe(event: TouchEvent) {
@@ -83,48 +82,52 @@
 		start = null;
 		if (Math.abs(x) < 60 || Math.abs(y) > Math.abs(x) / 2) return;
 		const { beach } = neighbours[x > 0 ? 0 : 1];
-		if (beach) void goto(`/surf/${beach.id}`);
+		if (beach) void goto(`/surf/${beach.id}`, { replaceState: true });
 	}
 </script>
 
 <svelte:head>
-	<title>{spot.name} surf: {height.toFixed(1)} m, {label.toLowerCase()}</title>
+	<title>{spot.name} surf: {surf.heightM.toFixed(1)} m, {label.toLowerCase()}</title>
 	<meta
 		name="description"
-		content={`${spot.name}, ${spot.area}. ${waveWords(height)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${Math.round(surf.waterC)} °C. ${spot.advice}`}
+		content={`${spot.name}, ${spot.area}. ${waveWords(surf.heightM)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${Math.round(surf.waterC)} °C. ${spot.advice}`}
 	/>
 </svelte:head>
 
-{#snippet fact(name: string, value: string, words = '')}
-	<div class="grid grid-cols-[8.5rem_1fr] items-baseline py-4">
+{#snippet fact(name: string, value: string, words: string)}
+	<div class="flex items-baseline justify-between gap-4 py-3">
 		<dt class="text-muted-foreground">{name}</dt>
-		<dd>
-			<span class="font-display text-xl font-bold tabular-nums">{value}</span>
-			<span class="block text-sm">{words}</span>
+		<dd class="text-right">
+			<span class="font-display text-lg font-bold tabular-nums">{value}</span>
+			<span class="block text-sm text-muted-foreground">{words}</span>
 		</dd>
 	</div>
 {/snippet}
 
-<main class="grid h-dvh grid-rows-[minmax(0,1fr)_auto]">
-	<div class="overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_30rem] lg:overflow-hidden">
-		<!-- A swipe goes to the next beach. The arrow buttons do the same. -->
-		<div
-			class="relative h-104 overflow-hidden bg-linear-to-b from-(--sky-top) via-(--sky-mid) to-(--sky-low) text-(--ink-upper) lg:h-full"
-			style={sky.style}
-			role="presentation"
-			bind:clientWidth={hero.width}
-			bind:clientHeight={hero.height}
-			ontouchstart={(event) => (start = event.touches[0])}
-			ontouchend={swipe}
+<!-- A wide screen shows the picture above the chart, and the text at the side. A phone shows one column. -->
+<main class="flex flex-col lg:grid lg:h-dvh lg:min-h-220 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-4 lg:p-4">
+	<!-- A swipe goes to the next beach. The arrow buttons do the same. -->
+	<div
+		class="h-108 lg:h-full"
+		role="presentation"
+		bind:clientWidth={hero.width}
+		bind:clientHeight={hero.height}
+		ontouchstart={(event) => (start = event.touches[0])}
+		ontouchend={swipe}
+	>
+		<SurfScene
+			{spot}
+			ms={view.ms}
+			now={surf}
+			scale={Math.max(0, scale)}
+			front={FRONT}
+			back={Math.max(24, scale * 0.62)}
+			at={place}
+			class="h-full rounded-b-3xl lg:rounded-3xl"
 		>
-			{#if hero.height}
-				<div class="absolute inset-x-0 top-0" style:bottom={`${WATER}px`}>
-					<WavePicture heightM={height} hollow={spot.hollow} {scale} x={hero.width * 0.25} />
-				</div>
-			{/if}
-			<div class="relative p-4 lg:p-6" bind:clientHeight={head}>
+			<div class="p-4 lg:p-6" bind:clientHeight={head}>
 				<nav class="flex items-center gap-2" aria-label="Beaches">
-					<Button href="/surf" variant="outline" size="lg" class="mr-auto h-11 text-base text-foreground">
+					<Button href="/surf" variant="outline" size="lg" class="mr-auto h-11 bg-background/90 text-base text-foreground">
 						<ChevronLeftIcon data-icon="inline-start" />
 						All beaches
 					</Button>
@@ -134,7 +137,7 @@
 							disabled={!beach}
 							variant="outline"
 							size="icon-lg"
-							class="size-11 text-foreground"
+							class="size-11 bg-background/90 text-foreground"
 							aria-label={beach ? `${way} beach: ${beach.name}` : `No ${way.toLowerCase()} beach`}
 							data-sveltekit-replacestate
 						>
@@ -142,75 +145,57 @@
 						</Button>
 					{/each}
 				</nav>
-				<h1 class="mt-3 font-display text-3xl leading-tight font-bold lg:mt-8 lg:text-5xl">
-					{spot.name}
-				</h1>
+				<h1 class="mt-3 font-display text-3xl leading-tight font-bold lg:text-4xl xl:mt-7 xl:text-5xl">{spot.name}</h1>
 				<div class="flex flex-wrap items-center gap-x-4 lg:gap-x-6">
-					<p class="flex items-center gap-2.5 font-display text-5xl leading-tight font-bold tabular-nums lg:text-8xl">
-						<i class="size-3.5 rounded-full bg-(--label) lg:size-6" data-label={label}></i>
-						{height.toFixed(1)} m
+					<p class="flex items-center gap-2.5 font-display text-5xl leading-tight font-bold tabular-nums lg:text-6xl xl:gap-4 xl:text-8xl">
+						<i class="size-3.5 rounded-full bg-(--label) xl:size-6" data-label={label}></i>
+						{surf.heightM.toFixed(1)} m
 					</p>
-					<p class="leading-tight font-semibold lg:text-2xl">
-						{label}<br />{waveWords(height)}
-					</p>
+					<p class="leading-tight font-semibold lg:text-xl lg:max-xl:basis-full">{label}<br />{waveWords(surf.heightM)}</p>
 				</div>
-				<div class="mt-1 flex flex-wrap gap-x-5 font-medium lg:mt-3 lg:text-xl">
+				<div class="mt-1 flex flex-wrap gap-x-5 font-medium lg:mt-3 lg:text-lg">
 					<SurfWind {spot} windKmh={surf.windKmh} windDeg={surf.windDeg} />
 					<SurfAir cloudPercent={surf.cloudPercent} airC={surf.airC} uv={surf.uv} />
 				</div>
 			</div>
 			<p
-				class="absolute inset-x-0 bottom-0 flex items-center bg-linear-to-b from-[#1b6076] to-[#0e3a52] px-4 font-medium text-[#e2f1f1] tabular-nums lg:px-6 lg:text-xl"
-				style:height={`${WATER}px`}
+				class="absolute inset-x-0 bottom-0 flex items-center px-4 font-medium text-[#e2f1f1] tabular-nums lg:px-6 lg:text-lg"
+				style:height={`${FRONT}px`}
 			>
 				Sea {Math.round(surf.waterC)}°
 			</p>
-		</div>
+		</SurfScene>
+	</div>
 
-		<div class="grid auto-rows-max content-start gap-6 px-5 py-6 lg:overflow-y-auto lg:p-8 lg:[scrollbar-width:thin]">
-			<Item.Root variant="muted" class="rounded-3xl bg-muted">
-				<Item.Media variant="icon"><SunriseIcon class="size-6" /></Item.Media>
-				<Item.Content>
-					{#if best}
-						<Item.Title class="text-base font-semibold">
-							Best {day}: {time(best.startMs)}–{time(best.endMs)}
-						</Item.Title>
-						<Item.Description class="text-sm">The wind is clean, so the waves are smooth.</Item.Description>
-					{:else}
-						<Item.Title class="text-base font-semibold">No good hours {day}</Item.Title>
-						<Item.Description class="text-sm">The wind makes the waves messy. Try another day.</Item.Description>
-					{/if}
-				</Item.Content>
-				{#if best && (view.ms < best.startMs || view.ms > best.endMs)}
-					<Item.Actions>
-						<Button
-							class="h-11 px-4 text-base"
-							onclick={() => {
-								view.look(best.startMs);
-								view.settle();
-							}}
-						>
-							Show
-						</Button>
-					</Item.Actions>
-				{/if}
-			</Item.Root>
+	<div class="max-lg:contents lg:row-span-2 lg:-mr-4 lg:overflow-y-auto lg:pr-4 lg:pl-3 lg:[scrollbar-width:thin]">
+		<section class="px-5 pt-6 lg:px-0 lg:pt-3" aria-label={`The best hours ${view.day.inText}`}>
+			<h2 class="font-display text-2xl leading-tight font-bold text-balance tabular-nums lg:text-3xl">
+				{advice.title}
+			</h2>
+			<p class="mt-1.5 text-pretty lg:text-lg">{advice.text}</p>
+			{#if advice.span && !inSpan}
+				{@const { startMs } = advice.span}
+				<Button
+					variant="outline"
+					class="mt-3 h-11 px-4 text-base"
+					onclick={() => {
+						view.look(startMs);
+						view.settle();
+					}}
+				>
+					Show {time(startMs)}
+				</Button>
+			{:else if better}
+				<Button variant="outline" class="mt-3 h-11 px-4 text-base" onclick={() => view.openDay(better)}>
+					Show {better.longLabel.split(' ')[0]}
+				</Button>
+			{/if}
+		</section>
 
-			<p class="text-lg leading-relaxed">
+		<div class="grid gap-6 px-5 pt-6 pb-6 max-lg:order-last lg:px-0 lg:pb-2">
+			<p class="leading-relaxed">
 				{spot.advice} <strong>Look at the water before you go in.</strong>
 			</p>
-
-			<dl class="divide-y border-y">
-				{@render fact('Between waves', `${Math.round(surf.periodS)} s`, Math.round(surf.periodS) >= 12 ? 'Long, strong waves' : 'Short, weaker waves')}
-				{#if tides.length === 2}
-					{@render fact(
-						'Tide',
-						tides[0].kind === 'High' ? 'Rising' : 'Falling',
-						`${tides[0].kind} at ${time(tides[0].ms)}, ${tides[1].kind.toLowerCase()} at ${time(tides[1].ms)}`
-					)}
-				{/if}
-				{@render fact('Wear', wear)}
-			</dl>
 
 			{#if spot.cameras.length}
 				<div class="grid gap-3">
@@ -219,6 +204,17 @@
 					{/each}
 				</div>
 			{/if}
+
+			<dl class="divide-y border-y">
+				{@render fact('Between waves', `${period} s`, period >= 12 ? 'Long, strong waves' : 'Short, weaker waves')}
+				{@render fact(
+					'Wear',
+					surf.waterC < 20 ? 'Long wetsuit' : surf.waterC < 23 ? 'Short wetsuit' : 'Swimwear',
+					surf.uv >= 3 ? 'And sunscreen' : `For water of ${Math.round(surf.waterC)}°`
+				)}
+			</dl>
+
+			<SurfPlace {spot} />
 
 			<Accordion.Root type="single">
 				<Accordion.Item value="details" class="rounded-3xl">
@@ -247,6 +243,7 @@
 						<p class="mt-3 text-sm text-muted-foreground">
 							The wave height is an estimate for the beach, from the forecast for open water. The
 							picture shows a typical wave for this type of beach. No data exists for the sea floor.
+							The mountains are the real ones, from height data.
 						</p>
 					</Accordion.Content>
 				</Accordion.Item>
@@ -255,7 +252,13 @@
 		</div>
 	</div>
 
-	<div class="border-t px-4 pt-2 pb-2 lg:px-6 lg:pt-3">
-		<SurfTimeline {heightAt} minLabel={spot.minLabel} {best} />
-	</div>
+	<section
+		class="mx-3 mt-6 rounded-3xl bg-card p-4 lg:col-start-1 lg:row-start-2 lg:m-0 lg:px-6 lg:pt-4 lg:pb-3"
+		aria-label="Day and time"
+	>
+		<SurfDays {heightAt} minLabel={spot.minLabel} />
+		<div class="mt-4">
+			<SurfChart {spot} forecast={hours} {heightAt} {mostM} />
+		</div>
+	</section>
 </main>

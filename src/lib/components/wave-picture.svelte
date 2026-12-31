@@ -3,7 +3,8 @@
 
 	/** The foot of the wave, in wave heights in front of the crest. */
 	const FOOT = 1.2;
-	const kept = new Map<number, Record<'wave' | 'foam' | 'mist' | 'lines', string>>();
+	type Part = 'wave' | 'foam' | 'mist' | 'lines' | 'spray' | 'chop';
+	const kept = new Map<number, Record<Part, string>>();
 
 	const line = (points: number[][]) =>
 		points.map((point) => point.map((v) => v.toFixed(3)).join(' ')).join('L');
@@ -51,6 +52,21 @@
 					const [x, y] = points.findLast(([x]) => x > top[0] + behind)!;
 					return `M${line([[x, y + 0.1]])}Q${(x + 0.16).toFixed(3)},${(y * 0.4).toFixed(3)} ${(x + 0.62).toFixed(3)},-.04`;
 				})
+				.join(''),
+			// Wind from the land lifts the spray over the back of the wave.
+			spray: [0, 0.16, 0.34]
+				.map((behind, i) => {
+					const [x, y] = points.findLast(([x]) => x > top[0] + behind)!;
+					return `M${line([[x, y - 0.02]])}q.12,${-0.09 + i * 0.01} ${0.42 - i * 0.05},${-0.1 + i * 0.03}`;
+				})
+				.join(''),
+			// Wind from the sea breaks the back of the wave into small white tops.
+			chop: [0.3, 0.52, 0.8, 1.06, 1.45, 1.8]
+				.map((behind, i) => {
+					const [x, y] = points.findLast(([x]) => x > top[0] + behind)!;
+					const wide = 0.13 - (i % 2) * 0.05;
+					return `M${line([[x - 0.02, y + 0.03]])}q${wide / 2},-.075 ${wide},${wide * 0.3}q${-wide / 2},-.03 ${-wide},${-wide * 0.3}Z`;
+				})
 				.join('')
 		};
 		kept.set(hollow, shape);
@@ -59,15 +75,16 @@
 </script>
 
 <script lang="ts">
+	import type { WindState } from '$lib/surf/waves';
+
 	interface Props {
 		heightM: number;
 		hollow: number;
 		/** Pixels for each metre. */
 		scale: number;
-		/** The place of the surfer, in pixels from the left. */
-		x: number;
+		wind: WindState;
 	}
-	let { heightM, hollow, scale, x }: Props = $props();
+	let { heightM, hollow, scale, wind }: Props = $props();
 
 	const id = $props.id();
 	const shape = $derived(shapeFor(hollow));
@@ -75,21 +92,26 @@
 </script>
 
 <!-- The picture stands on the water. The text next to it says the same, so a screen reader skips it. -->
-<svg width="100%" height="100%" aria-hidden="true">
+<svg width="100%" height="100%" overflow="visible" aria-hidden="true">
 	<linearGradient {id} x1="0" x2="0" y1="0" y2="1">
 		<stop offset="0" stop-color="#9adfce" />
 		<stop offset=".5" stop-color="#2f8f96" />
 		<stop offset="1" stop-color="#1b6076" />
 	</linearGradient>
 	<svg y="100%" overflow="visible">
-		<g class="wave" style:transform={`translate(${x + scale * 0.7}px, 1px) scale(${size})`}>
+		<g class="wave" style:transform={`translate(${scale * 0.7}px, 1px) scale(${size})`}>
 			<path d={shape.wave} fill={`url(#${id})`} />
 			<path class="lines" d={shape.lines} />
 			<path d={shape.mist} fill="#d8f1ea" opacity=".55" />
 			<path d={shape.foam} fill="#fdfcf8" />
+			{#if wind === 'messy'}
+				<path class="chop" d={shape.chop} />
+			{:else if wind !== 'fairly clean'}
+				<path class="spray" d={shape.spray} />
+			{/if}
 		</g>
 		<!-- One unit is 1 cm. The surfer sits on the board and looks at the wave. The water hides the legs. -->
-		<g transform={`translate(${x} 0) scale(${scale / 100})`}>
+		<g transform={`scale(${scale / 100})`}>
 			<path d="M-98 26C-50 6 50-6 110-37 76 8-40 28-98 26Z" fill="oklch(.66 .2 40)" />
 			<path d="M-8-10 31-8 35 30" class="limb" stroke-width="14" />
 			<path
@@ -120,6 +142,18 @@
 		stroke-linecap: round;
 		vector-effect: non-scaling-stroke;
 		opacity: 0.45;
+	}
+	.spray {
+		fill: none;
+		stroke: #fdfcf8;
+		stroke-width: 1.5px;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+		opacity: 0.75;
+	}
+	.chop {
+		fill: #fdfcf8;
+		opacity: 0.85;
 	}
 	.limb {
 		fill: none;
