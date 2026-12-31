@@ -6,6 +6,16 @@
 
 type Point = [x: number, y: number];
 
+/** The points as an SVG path without its first letter. Short steps make the page small. */
+export function pathThrough(points: number[][], digits: number): string {
+	const unit = 10 ** digits;
+	const whole = points.map((point) => point.map((v) => Math.round(v * unit)));
+	const text = (v: number) => (v / unit).toFixed(digits).replace(/\.?0+$/, '').replace(/^(-?)0\./, '$1.') || '0';
+	return whole
+		.map(([x, y], i) => (i ? [x - whole[i - 1][0], y - whole[i - 1][1]] : [x, y]).map(text).join(' '))
+		.join('l');
+}
+
 interface Stage {
 	/** The age of the break. 0 is the moment the lip starts to fall, and at 1 it lands. */
 	age: number;

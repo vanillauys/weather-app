@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import skylines from '$lib/surf/skylines.json';
+	import { pathThrough } from '$lib/surf/wave-shape';
 
 	/** The width of a skyline in degrees. `scripts/coast/skylines.ts` calculates them. */
 	const VIEW_DEG = 72;
@@ -27,7 +28,7 @@
 			layers: layers
 				.map((layer, depth) => ({
 					depth,
-					d: `M0 0L${layer.map((height, i) => `${i} ${((-100 * height) / peak).toFixed(1)}`).join('L')}L${layer.length - 1} 0Z`
+					d: `M0 0L${pathThrough(layer.map((height, i) => [i, (-100 * height) / peak]), 1)}V0Z`
 				}))
 				.filter((_, depth) => layers[depth].length)
 		};

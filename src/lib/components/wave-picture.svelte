@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { profileAt } from '$lib/surf/wave-shape';
+	import { pathThrough, profileAt } from '$lib/surf/wave-shape';
 
 	/** The foot of the wave, in wave heights in front of the crest. */
 	const FOOT = 1.2;
@@ -12,8 +12,7 @@
 	}
 	const kept = new Map<number, Shape>();
 
-	const line = (points: number[][]) =>
-		points.map((point) => point.map((v) => v.toFixed(3)).join(' ')).join('L');
+	const line = (points: number[][]) => pathThrough(points, 3);
 
 	/** A wave of 1 m. The picture scales it, so a new height needs no new shape. */
 	export function shapeFor(hollow: number): Shape {

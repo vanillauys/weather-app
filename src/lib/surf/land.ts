@@ -85,5 +85,7 @@ async function read(id: string, part: number): Promise<Land> {
 		ctx.drawImage(image, 0, k * rows, image.width, rows, 0, k * height, width, height);
 	}
 	const { data } = ctx.getImageData(0, 0, width, height * PLANES);
-	return { width, height, grey: Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4]) };
+	const grey = new Uint8Array(data.length / 4);
+	for (let i = 0; i < grey.length; i++) grey[i] = data[i * 4];
+	return { width, height, grey };
 }

@@ -9,9 +9,12 @@ function hash(x: number, y: number): number {
 	return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
 }
 
+/** This runs a million times at the start of a page, so it makes no arrays. */
 function noise(x: number, y: number): number {
-	const [i, j] = [Math.floor(x), Math.floor(y)];
-	const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
+	const i = Math.floor(x);
+	const j = Math.floor(y);
+	const u = (x - i) * (x - i) * (3 - 2 * (x - i));
+	const v = (y - j) * (y - j) * (3 - 2 * (y - j));
 	return (
 		(hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) +
 		(hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v
@@ -27,21 +30,27 @@ const step = (from: number, to: number, value: number) => {
 let kept: Float32Array[] | null = null;
 function shapes(): Float32Array[] {
 	const { width, height } = CLOUD;
-	return (kept ??= Array.from({ length: SHAPES }, (_, k) =>
-		Float32Array.from({ length: width * height }, (_, i) => {
-			const x = ((i % width) / width - 0.5) * 2;
-			const y = Math.floor(i / width) / height;
+	return (kept ??= Array.from({ length: SHAPES }, (_, k) => {
+		const thick = new Float32Array(width * height);
+		const from = k * 31;
+		for (let column = 0; column < width; column++) {
+			const x = (column / width - 0.5) * 2;
 			const heap = (1 - Math.abs(x) ** 2.4) * (0.2 + 0.62 * noise(x * 2.4 + k * 9, 4 + k));
-			const from = k * 31;
-			let puffs = 0;
-			for (let octave = 0, size = 3.2, power = 0.5; octave < 6; octave++, size *= 2.05, power *= 0.52) {
-				puffs += power * Math.abs(2 * noise(x * size + from, y * size * 0.9 + octave * 7) - 1);
+			for (let row = 0; row < height; row++) {
+				const y = row / height;
+				const inside = Math.min((y - (0.8 - heap)) * 2.6, (0.78 - y + 0.08) * 5);
+				// The puffs add less than 1, so no cloud is here.
+				if (inside < -1) continue;
+				let puffs = 0;
+				for (let octave = 0, size = 3.2, power = 0.5; octave < 6; octave++, size *= 2.05, power *= 0.52) {
+					puffs += power * Math.abs(2 * noise(x * size + from, y * size * 0.9 + octave * 7) - 1);
+				}
+				thick[row * width + column] =
+					step(0.02, 0.42, inside + (puffs - 0.36) * 1.5) * step(1, 0.82, Math.abs(x));
 			}
-			const below = 0.78 - y;
-			const inside = Math.min((y - (0.8 - heap)) * 2.6, (below + 0.08) * 5);
-			return step(0.02, 0.42, inside + (puffs - 0.36) * 1.5) * step(1, 0.82, Math.abs(x));
-		})
-	));
+		}
+		return thick;
+	}));
 }
 
 const pictures = new Map<string, HTMLCanvasElement[]>();
