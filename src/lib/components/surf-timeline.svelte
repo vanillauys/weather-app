@@ -38,7 +38,7 @@
 		</div>
 		<div class="flex h-5 text-xs text-muted-foreground tabular-nums" aria-hidden="true">
 			{#each hours as hour, i (hour)}
-				<span class="flex w-0 flex-1 justify-center">
+				<span class={['flex w-0 flex-1', i ? 'justify-center' : 'lg:justify-center']}>
 					{Number(time(hour).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1 ? time(hour) : ''}
 				</span>
 			{/each}

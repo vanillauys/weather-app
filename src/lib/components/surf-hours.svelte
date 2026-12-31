@@ -13,7 +13,7 @@
 
 	const view = getSurfView();
 	const hours = $derived(view.day.hours.map((ms) => ({ ms, ...at(ms) })));
-	const most = $derived(Math.max(2, ...hours.map((hour) => hour.heightM)));
+	const most = $derived(Math.max(1.3, ...hours.map((hour) => hour.heightM)));
 	const good = (hour: (typeof hours)[number]) =>
 		['clean', 'fairly clean'].includes(windState(hour.windDeg, hour.windKmh, spot.facingDeg));
 </script>

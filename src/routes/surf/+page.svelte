@@ -262,7 +262,8 @@
 							at={(ms) => momentOf(data.coast, id, ms)}
 							{mostM}
 							small={!!item.small}
-							active={id === activeId}
+							active={id === view.activeId}
+							opens={!strip}
 							bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
 							onactive={() => (view.activeId = id)}
 						/>

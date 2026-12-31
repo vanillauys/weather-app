@@ -133,7 +133,16 @@
 		display: block;
 	}
 	.wave {
-		transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+		scale: 1;
+		transition:
+			transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+			scale 900ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	/* A new picture starts with a flat sea. */
+	@starting-style {
+		.wave {
+			scale: 1 0;
+		}
 	}
 	.lines {
 		fill: none;

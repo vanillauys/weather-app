@@ -180,7 +180,7 @@
 
 			<div class="mt-1 flex h-6 items-center text-xs text-muted-foreground">
 				{#each hours as { ms }, i (ms)}
-					<span class="flex w-0 flex-1 justify-center">
+					<span class={['flex w-0 flex-1', (i || cell > 44) && 'justify-center']}>
 						{#if i === index}
 							<b class="badge z-1 rounded-full bg-(--time) px-2 text-sm leading-6 whitespace-nowrap text-white">{view.timeText}</b>
 						{:else if Number(time(ms).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1}

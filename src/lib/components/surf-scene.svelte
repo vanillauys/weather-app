@@ -50,10 +50,23 @@
 		back: number;
 		/** The place of the surfer, in percent from the left. */
 		at: number;
+		/** This picture goes over into the picture of the next page. A page can have one. */
+		morph?: boolean;
 		children: Snippet;
 		class?: string;
 	}
-	let { spot, ms, now, scale, front, back, at, children, class: className }: Props = $props();
+	let {
+		spot,
+		ms,
+		now,
+		scale,
+		front,
+		back,
+		at,
+		morph = false,
+		children,
+		class: className
+	}: Props = $props();
 
 	const skyline = $derived(skylineOf(spot.id));
 	const wind = $derived(windState(now.windDeg, now.windKmh, spot.facingDeg));
@@ -83,7 +96,10 @@
 	});
 </script>
 
-<div class={['scene relative overflow-hidden', className]} style={sky.style}>
+<div
+	class={['scene relative overflow-hidden', className]}
+	style={`${sky.style};${morph ? 'view-transition-name:beach' : ''}`}
+>
 	<div class="absolute inset-x-0 top-0" style:bottom={`${front}px`} aria-hidden="true">
 		{#if sunX > -8 && sunX < 108}
 			<i

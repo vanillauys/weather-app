@@ -25,13 +25,23 @@ to move the model through the next five days.
 
 - `/surf` shows the wave height at 26 beaches in South Africa. The map and the
   list follow each other. One timeline changes both.
+- The list starts with the best beach for a beginner on that day.
+  `src/lib/surf/answer.ts` chooses it: gentle waves and good wind for the
+  longest time.
 - `/surf/{id}` shows one beach, for example `/surf/muizenberg-beach`. The list
   of the beaches is in `src/lib/surf/spots.ts`.
 - The wave height is an estimate for the beach. `src/lib/surf/waves.ts`
   calculates it from the forecast for open water.
 - The picture shows a typical wave for the type of beach. No data exists for
   the sea floor.
-- All the pictures in the list have one scale.
+- The mountains behind each beach are the real ones. The scripts below calculate
+  them, and the pictures of the map, from height data. Run them again only when
+  a beach changes.
+
+```sh
+bun scripts/coast/skylines.ts                             # src/lib/surf/skylines.json
+nix shell nixpkgs#libwebp -c bun scripts/coast/map.ts     # static/surf/*.webp
+```
 
 ## Stack
 
@@ -49,7 +59,8 @@ to move the model through the next five days.
 | Shape of the land | Terrain Tiles on AWS | none |
 | Surf: waves, wind, water, UV | Open-Meteo | none |
 | Surf: score and tide | Saltr | none |
-| Surf: map | Google Maps, directly from the browser | `PUBLIC_GOOGLE_MAPS_API_KEY` |
+| Surf: coastline of the map | OpenStreetMap (ODbL) | none |
+| Surf: photo of a beach from above | Google Maps, directly from the browser | `PUBLIC_GOOGLE_MAPS_API_KEY` |
 
 ## Configuration
 
@@ -58,7 +69,7 @@ The app needs two runtime environment variables:
 - `OPENWEATHER_API_KEY`: only the server uses this key.
 - `PUBLIC_GOOGLE_MAPS_API_KEY`: the browser gets this key, so the Google Cloud
   project must restrict it to the websites of this app. Without the key, the
-  surf list works and the map does not show.
+  button "See from above" does not show.
 
 ## Agents
 

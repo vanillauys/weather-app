@@ -22,10 +22,12 @@
 		mostM: number;
 		small: boolean;
 		active: boolean;
+		/** The row below the map has no space for an open card. */
+		opens: boolean;
 		open: boolean;
 		onactive: () => void;
 	}
-	let { spot, at, mostM, small, active, open = $bindable(), onactive }: Props = $props();
+	let { spot, at, mostM, small, active, opens, open = $bindable(), onactive }: Props = $props();
 
 	const view = getSurfView();
 	const now = $derived(at(view.ms));
@@ -67,6 +69,7 @@
 	bind:open
 	onmouseenter={onactive}
 	onfocusin={onactive}
+	onclickcapture={onactive}
 	data-active={active || undefined}
 	class="group/card overflow-hidden rounded-3xl bg-card"
 >
@@ -78,6 +81,7 @@
 		{front}
 		back={big ? 20 : 12}
 		at={big ? 55 : 46}
+		morph={active}
 		class={big ? 'h-48' : 'h-32'}
 	>
 		<!-- Each number stands where it is true: in the sky, in the wind, and in the water. -->
@@ -114,6 +118,7 @@
 				</p>
 			{/if}
 		</a>
+		{#if opens}
 		<Collapsible.Trigger
 			class={[
 				'absolute right-0 bottom-0 grid cursor-pointer place-items-center text-[#e2f1f1] outline-offset-[-6px]',
@@ -132,6 +137,7 @@
 				/>
 			</span>
 		</Collapsible.Trigger>
+		{/if}
 	</SurfScene>
 
 	<Collapsible.Content>

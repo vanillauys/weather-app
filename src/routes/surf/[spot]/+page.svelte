@@ -123,6 +123,7 @@
 			front={FRONT}
 			back={Math.max(24, scale * 0.62)}
 			at={place}
+			morph
 			class="h-full rounded-b-3xl lg:rounded-3xl"
 		>
 			<div class="p-4 lg:p-6" bind:clientHeight={head}>

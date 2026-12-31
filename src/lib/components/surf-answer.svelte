@@ -3,7 +3,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import type { Coast } from '$lib/server/surf';
 	import { advise, beginnerChoices, momentOf, type Choice } from '$lib/surf/answer';
-	import type { SurfSpot } from '$lib/surf/spots';
+	import { regionOf } from '$lib/surf/coast-map';
+	import { SPOTS, type SurfSpot } from '$lib/surf/spots';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
 	import { surfLabel, waveWords } from '$lib/surf/waves';
 	import { fmtTime } from '$lib/weather/format';
@@ -27,15 +28,18 @@
 	const time = (ms: number) => fmtTime(ms, SAST_SECONDS);
 	const best = $derived(choices.at(0));
 	const day = $derived(view.day.inText);
-	/** Without an answer for this day, the first day that has one. */
+	/** Without an answer: the nearest day with one, and the best beach outside of this part of the coast. */
 	const later = $derived.by(() => {
 		if (best) return null;
-		for (const other of view.days) {
-			const [choice] = beginnerChoices(coast, spots, other.hours);
-			if (choice) return { day: other, choice };
-		}
-		return null;
+		const from = view.days.indexOf(view.day);
+		return view.days
+			.map((other, i) => ({ other, far: Math.abs(i - from), choice: beginnerChoices(coast, spots, other.hours)[0] }))
+			.filter(({ choice }) => choice)
+			.sort((a, b) => a.far - b.far)[0];
 	});
+	const elsewhere = $derived(
+		best || spots === SPOTS ? null : beginnerChoices(coast, SPOTS, view.day.hours)[0]
+	);
 	const at = $derived((ms: number) => momentOf(coast, best!.spot.id, ms));
 </script>
 
@@ -50,8 +54,19 @@
 		aria-label="The best beach for a beginner"
 		onmouseenter={() => (view.activeId = spot.id)}
 		onfocusin={() => (view.activeId = spot.id)}
+		onclickcapture={() => (view.activeId = spot.id)}
 	>
-		<SurfScene {spot} ms={view.ms} {now} scale={52} front={48} back={34} at={56} class="h-64 lg:h-72">
+		<SurfScene
+			{spot}
+			ms={view.ms}
+			{now}
+			scale={52}
+			front={48}
+			back={34}
+			at={56}
+			morph={listed && view.activeId === spot.id}
+			class="h-64 lg:h-72"
+		>
 			<a
 				href={`/surf/${spot.id}`}
 				class="absolute inset-0 rounded-3xl px-5 pt-4.5 outline-offset-[-4px] lg:px-6 lg:pt-5"
@@ -109,10 +124,23 @@
 	<section class="rounded-3xl bg-card p-6" aria-label="The best beach for a beginner">
 		<h2 class="font-display text-2xl font-bold">No beach for a beginner {day}</h2>
 		<p class="mt-1 text-muted-foreground">The waves are too big, or the wind is too strong.</p>
-		{#if later}
-			<Button class="mt-4 h-11 px-5 text-base" onclick={() => view.openDay(later.day)}>
-				Show {later.choice.spot.name} {later.day.inText}
-			</Button>
+		{#if elsewhere || later}
+			<div class="mt-4 flex flex-wrap gap-2">
+				{#if elsewhere}
+					<Button class="h-11 px-5 text-base" onclick={() => onselect(elsewhere.spot.id)}>
+						Show {elsewhere.spot.name}, {regionOf(elsewhere.spot)}
+					</Button>
+				{/if}
+				{#if later}
+					<Button
+						variant={elsewhere ? 'outline' : 'default'}
+						class="h-11 px-5 text-base"
+						onclick={() => view.openDay(later.other)}
+					>
+						Show {later.choice.spot.name} {later.other.inText}
+					</Button>
+				{/if}
+			</div>
 		{/if}
 	</section>
 {/if}
