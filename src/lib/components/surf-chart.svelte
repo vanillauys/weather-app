@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slideHours } from '$lib/surf/slide';
 	import type { SurfSpot } from '$lib/surf/spots';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
 	import {
@@ -90,7 +91,11 @@
 </script>
 
 <!-- One hour is one column through the three rows. The full chart is the slider for the time. -->
-<div class="chart relative min-h-86.75 select-none tabular-nums" bind:clientWidth={width}>
+<div
+	class="chart relative min-h-86.75 cursor-ew-resize touch-pan-y tabular-nums select-none"
+	bind:clientWidth={width}
+	{@attach slideHours(view)}
+>
 	{#if width}
 		<div
 			class="column absolute top-0 bottom-0 left-0 rounded-xl bg-(--time)/10"
@@ -192,14 +197,13 @@
 		</div>
 	{/if}
 
-	<!-- The slider of the browser lets a finger scroll the page up and down over the chart. -->
+	<!-- For a keyboard and a screen reader. A finger and a mouse use the chart. -->
 	<input
 		type="range"
 		aria-label="Time"
 		aria-valuetext={`${time(view.ms)}: waves of ${now.heightM.toFixed(1)} m, wind of ${Math.round(now.windKmh)} km/h, ${stateOf(now)}`}
 		min="0"
 		max={hours.length - 1}
-		style:--thumb={`${cell}px`}
 		bind:value={() => index, (i) => view.look(view.day.hours[i])}
 		onchange={() => view.settle()}
 	/>
@@ -257,23 +261,11 @@
 	input {
 		position: absolute;
 		inset: 0;
-		z-index: 3;
 		width: 100%;
 		height: 100%;
 		margin: 0;
 		opacity: 0;
-		cursor: ew-resize;
-		touch-action: pan-y;
-	}
-	/* The thumb is one hour wide, so the pointer is always on its own hour. */
-	input::-webkit-slider-thumb {
-		width: var(--thumb);
-		height: 100%;
-	}
-	input::-moz-range-thumb {
-		width: var(--thumb);
-		height: 100%;
-		border: 0;
+		pointer-events: none;
 	}
 	.chart:has(input:focus-visible) .badge {
 		outline: 3px solid var(--ring);

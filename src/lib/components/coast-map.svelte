@@ -412,7 +412,7 @@
 		{/each}
 	{/if}
 
-	<div class="tools absolute inset-x-0 bottom-0 grid gap-3 px-4 pb-4">
+	<div class="tools absolute inset-x-0 bottom-0 grid grid-cols-1 gap-3 px-4 pb-4">
 		<div class={['items-end gap-4 text-sm font-medium', low ? 'hidden' : 'flex']}>
 			{#each ['Gentle', 'Medium', 'Powerful'] as label (label)}
 				<span class="flex items-center gap-1.5">

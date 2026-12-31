@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goodWind } from '$lib/surf/answer';
+	import { slideHours } from '$lib/surf/slide';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
 	import { surfLabel } from '$lib/surf/waves';
 	import type { SurfSpot } from '$lib/surf/spots';
@@ -18,7 +19,14 @@
 </script>
 
 <!-- The waves of the day. The hours with messy wind are pale. The text next to it says the same. -->
-<div class={['grid grid-rows-[minmax(0,1fr)_auto] text-xs tabular-nums', className]} aria-hidden="true">
+<div
+	class={[
+		'grid cursor-ew-resize touch-pan-y grid-rows-[minmax(0,1fr)_auto] text-xs tabular-nums select-none',
+		className
+	]}
+	aria-hidden="true"
+	{@attach slideHours(view)}
+>
 	<div class="flex items-end gap-0.5">
 		{#each hours as hour (hour.ms)}
 			<i
