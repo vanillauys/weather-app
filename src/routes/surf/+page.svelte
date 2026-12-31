@@ -105,13 +105,20 @@
 		if (!item) return;
 		const space = list.clientHeight - item.offsetHeight;
 		list.scrollTo({ left: item.offsetLeft - 16, top: item.offsetTop - space / 2, behavior });
+		showing = true;
+		follow();
 	}
+
+	/** The list moves to a beach that the user selected, so the selection must not change. */
+	let showing = false;
 
 	/** After a swipe, the map goes to the first beach in view. A mouse selects with the pointer. */
 	function follow() {
 		clearTimeout(settling);
-		if (wide.current ? hover.current : !strip) return;
 		settling = setTimeout(() => {
+			const selected = showing;
+			showing = false;
+			if (selected || (wide.current ? hover.current : !strip)) return;
 			const gap = (el: HTMLElement) =>
 				wide.current
 					? Math.abs(el.offsetTop + el.offsetHeight / 2 - list.scrollTop - list.clientHeight / 2)
@@ -304,7 +311,7 @@
 								at={(ms) => momentOf(data.coast, id, ms)}
 								{mostM}
 								{small}
-								active={id === view.activeId}
+								active={id === (strip ? activeId : view.activeId)}
 								opens={!strip}
 								bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
 								onactive={() => (view.activeId = id)}

@@ -64,7 +64,12 @@ const loads = new Map<string, Promise<Land>>();
 export function loadLand(id: string, small: boolean): Promise<Land> {
 	const key = `${id} ${small}`;
 	let load = loads.get(key);
-	if (!load) loads.set(key, (load = read(id, small ? 2 : 1)));
+	if (!load) {
+		load = read(id, small ? 2 : 1);
+		loads.set(key, load);
+		// The next view of this beach tries again.
+		load.catch(() => loads.delete(key));
+	}
 	return load;
 }
 

@@ -69,6 +69,7 @@
 
 	function satellite(host: HTMLElement) {
 		let gone = false;
+		failed = false;
 		const center = { lat: spot.lat, lng: spot.lon };
 		loadMaps(env.PUBLIC_GOOGLE_MAPS_API_KEY!).then(
 			(maps) => {

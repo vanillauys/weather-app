@@ -8,6 +8,8 @@ const WIND_URL = 'https://api.open-meteo.com/v1/forecast';
 const SALTR_URL = 'https://saltr.co.za/api/v1/spots';
 const FORECAST_TTL_MS = HOUR_MS;
 const SALTR_TTL_MS = 15 * 60_000;
+/** The time before the next call to a service that failed. */
+const RETRY_MS = 30_000;
 const DAYS = 5;
 /** East of this longitude, Saltr has no tide gauge near the spots. */
 const LAST_GAUGE_LON = 19.5;
@@ -53,13 +55,16 @@ function remember<T>(ttlMs: number, load: (key: string) => Promise<T>) {
 	return (key = '') => {
 		const last = kept.get(key);
 		if (last && Date.now() - last.ms < ttlMs) return last.value;
-		const value = load(key).catch((cause: unknown) => {
-			if (last) return last.value;
-			kept.delete(key);
-			throw cause;
-		});
-		kept.set(key, { ms: Date.now(), value });
-		return value;
+		const next = {
+			ms: Date.now(),
+			value: load(key).catch((cause: unknown) => {
+				next.ms = Date.now() - ttlMs + RETRY_MS;
+				if (last) return last.value;
+				throw cause;
+			})
+		};
+		kept.set(key, next);
+		return next.value;
 	};
 }
 
@@ -89,7 +94,7 @@ const forecast = remember(FORECAST_TTL_MS, async (): Promise<{ updatedMs: number
 	]);
 	const spots = marine.map(({ hourly: sea }, i) => {
 		const air = wind[i].hourly;
-		const lists = [sea.wave_height, sea.wave_period, sea.wave_direction, sea.sea_level_height_msl, sea.sea_surface_temperature, air.wind_speed_10m, air.uv_index];
+		const lists = [sea, air].flatMap((hourly) => Object.values(hourly));
 		// The last hours of the feed are empty.
 		const end = sea.time.findIndex((_, hour) => lists.some((list) => list[hour] == null));
 		return sea.time.slice(0, end === -1 ? undefined : end).map((seconds, hour) => ({
@@ -107,10 +112,28 @@ const forecast = remember(FORECAST_TTL_MS, async (): Promise<{ updatedMs: number
 			cloudPercent: air.cloud_cover[hour]!
 		}));
 	});
+	// The timeline can start tomorrow, so it needs one more day.
+	if (spots.some((hours) => hours.length < (DAYS + 1) * 24)) error(502, 'The forecast is not complete.');
 	return { updatedMs: Date.now(), spots };
 });
 
-const saltrSpot = remember(SALTR_TTL_MS, (id) => request<SaltrSpot>(`${SALTR_URL}/${id}`, 3000));
+const saltrSpot = remember(SALTR_TTL_MS, async (id) => {
+	const { links, conditions, forecast } = await request<SaltrSpot>(`${SALTR_URL}/${id}`, 3000);
+	const { surfing } = conditions.scores;
+	return {
+		score: surfing
+			? {
+					score: surfing.score,
+					rating: surfing.rating,
+					page: links.page,
+					updatedMs: Date.parse(conditions.updatedAt)
+				}
+			: null,
+		tides: forecast
+			.map(({ time, tideHeightMetres }) => ({ ms: Date.parse(time), tideM: tideHeightMetres }))
+			.filter(({ tideM }) => Number.isFinite(tideM))
+	};
+});
 
 /** From the present hour to the end of the fifth day. */
 const upcoming = (hours: SurfHour[], nowMs: number) =>
@@ -132,7 +155,7 @@ export async function getCoast(): Promise<Coast> {
 					{
 						heightM: list((hour) => breakerHeight(hour.openM, hour.periodS, hour.fromDeg, spot.facingDeg), 2),
 						periodS: list((hour) => hour.periodS),
-						windKmh: list((hour) => hour.windKmh),
+						windKmh: list((hour) => hour.windKmh, 1),
 						windDeg: list((hour) => hour.windDeg),
 						waterC: list((hour) => hour.waterC),
 						airC: list((hour) => hour.airC),
@@ -153,20 +176,11 @@ export async function getBeach(spot: SurfSpot): Promise<Beach> {
 		saltrSpot(spot.id).catch(() => null)
 	]);
 	const hours = spots[SPOTS.indexOf(spot)];
-	const gauged = saltr && spot.lon < LAST_GAUGE_LON ? fitTide(hours, saltr.forecast) : null;
-	const surfing = saltr?.conditions.scores.surfing;
+	const gauged = saltr && spot.lon < LAST_GAUGE_LON ? fitTide(hours, saltr.tides) : null;
 	return {
 		updatedMs,
 		hours: upcoming(gauged ?? hours, nowMs),
-		saltr:
-			saltr && surfing
-				? {
-						score: surfing.score,
-						rating: surfing.rating,
-						page: saltr.links.page,
-						updatedMs: Date.parse(saltr.conditions.updatedAt)
-					}
-				: null,
+		saltr: saltr && saltr.score,
 		tideSource: gauged ? 'Saltr' : 'Open-Meteo'
 	};
 }
@@ -176,15 +190,15 @@ export async function getBeach(spot: SurfSpot): Promise<Beach> {
  * hour of a week, with the wrong level and a small delay. Fit the model to
  * Saltr: level + size x tide + delay x change of the tide.
  */
-function fitTide(hours: SurfHour[], samples: SaltrSpot['forecast']): SurfHour[] | null {
+function fitTide(hours: SurfHour[], samples: { ms: number; tideM: number }[]): SurfHour[] | null {
 	const change = (i: number) =>
 		(hours[Math.min(hours.length - 1, i + 1)].tideM - hours[Math.max(0, i - 1)].tideM) / 2;
 	const sums = [0, 1, 2].map(() => [0, 0, 0, 0]);
 	let count = 0;
 	for (const sample of samples) {
-		const i = hours.findIndex((hour) => hour.ms === Date.parse(sample.time));
+		const i = hours.findIndex((hour) => hour.ms === sample.ms);
 		if (i === -1) continue;
-		const row = [1, hours[i].tideM, change(i), sample.tideHeightMetres];
+		const row = [1, hours[i].tideM, change(i), sample.tideM];
 		for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) sums[y][x] += row[y] * row[x];
 		count++;
 	}

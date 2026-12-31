@@ -137,7 +137,7 @@
 			sunDeg: Math.max(LOWEST_SUN_DEG, sun.altitude),
 			sunlight: Math.max(0.15, 1 - now.cloudPercent / 120),
 			sunColour: `rgb(${sky.light.map((part) => 255 * (0.35 + (0.65 * part) / most)).join()})`,
-			skyColour: 'color-mix(in oklab, var(--sky-low) 55%, #d9f2ee)',
+			skyColour: colours.horizon,
 			crestX: footX + top[0] * size,
 			crestY: waterY + top[1] * size,
 			footX,
@@ -163,9 +163,14 @@
 		if (!inView || !width) return;
 		const { id } = spot;
 		let old = false;
-		void loadLand(id, width * devicePixelRatio < 800).then((next) => {
-			if (!old) land = { id, land: next };
-		});
+		loadLand(id, width * devicePixelRatio < 800).then(
+			(next) => {
+				if (!old) land = { id, land: next };
+			},
+			() => {
+				// The flat skyline stays.
+			}
+		);
 		return () => (old = true);
 	});
 

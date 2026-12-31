@@ -36,6 +36,7 @@
 	const label = $derived(surfLabel(surf.heightM, spot.minLabel));
 	const mostM = $derived(Math.max(...view.days.flatMap((day) => day.hours.map(heightAt))));
 	const period = $derived(Math.round(surf.periodS));
+	const waterC = $derived(Math.round(surf.waterC));
 
 	const advice = $derived(advise(spot, view.day.hours, at, view.day.inText));
 	/** Without good hours on this day, the next day that has some. */
@@ -89,7 +90,7 @@
 
 <SurfHead
 	title={`${spot.name} surf: ${surf.heightM.toFixed(1)} m, ${label.toLowerCase()}`}
-	description={`${spot.name}, ${spot.area}. ${waveWords(surf.heightM)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${Math.round(surf.waterC)} °C. ${spot.advice}`}
+	description={`${spot.name}, ${spot.area}. ${waveWords(surf.heightM)}, ${Math.round(surf.windKmh)} km/h of wind, water of ${waterC} °C. ${spot.advice}`}
 />
 
 {#snippet fact(name: string, value: string, words: string)}
@@ -110,7 +111,7 @@
 		role="presentation"
 		bind:clientWidth={hero.width}
 		bind:clientHeight={hero.height}
-		ontouchstart={(event) => (start = event.touches[0])}
+		ontouchstart={({ touches }) => (start = touches.length === 1 ? touches[0] : null)}
 		ontouchend={swipe}
 	>
 		<SurfScene
@@ -162,7 +163,7 @@
 				class="absolute inset-x-0 bottom-0 flex items-center px-4 font-medium text-[#e2f1f1] tabular-nums lg:px-6 lg:text-lg"
 				style:height={`${FRONT}px`}
 			>
-				Sea {Math.round(surf.waterC)}°
+				Sea {waterC}°
 			</p>
 		</SurfScene>
 	</div>
@@ -209,8 +210,8 @@
 				{@render fact('Between waves', `${period} s`, period >= 12 ? 'Long, strong waves' : 'Short, weaker waves')}
 				{@render fact(
 					'Wear',
-					surf.waterC < 20 ? 'Long wetsuit' : surf.waterC < 23 ? 'Short wetsuit' : 'Swimwear',
-					surf.uv >= 3 ? 'And sunscreen' : `For water of ${Math.round(surf.waterC)}°`
+					waterC < 20 ? 'Long wetsuit' : waterC < 23 ? 'Short wetsuit' : 'Swimwear',
+					surf.uv >= 3 ? 'And sunscreen' : `For water of ${waterC}°`
 				)}
 			</dl>
 

@@ -92,7 +92,8 @@ export interface Choice {
 
 /** The forecast of one beach at an hour. */
 export function momentOf({ firstMs, spots }: Coast, id: SurfSpot['id'], ms: number) {
-	const hour = Math.round((ms - firstMs) / HOUR_MS);
+	// A new hour can start between the load of the time and the load of the forecast.
+	const hour = Math.max(0, Math.round((ms - firstMs) / HOUR_MS));
 	return Object.fromEntries(
 		Object.entries(spots[id]).map(([name, values]) => [name, values[hour]])
 	) as Record<keyof Coast['spots'][string], number>;

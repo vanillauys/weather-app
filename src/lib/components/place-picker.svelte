@@ -296,6 +296,16 @@
 	.trigger svg {
 		flex: none;
 	}
+	.trigger > span {
+		overflow: hidden;
+		padding-block: 0.1em;
+		text-overflow: ellipsis;
+	}
+	@media (max-width: 24rem) {
+		.trigger {
+			font-size: 1.25rem;
+		}
+	}
 
 
 	/* The page lets clicks through to the model. The dialog must take them. */

@@ -337,7 +337,7 @@
 	onpointerup={letGo}
 	onpointercancel={letGo}
 	onwheel={turn}
-	ondblclick={() => zoomBy(2)}
+	ondblclick={({ target }) => (target as Element).closest('button') || zoomBy(2)}
 	onclickcapture={(event) => {
 		if (dragged) event.stopPropagation();
 		dragged = false;
@@ -386,7 +386,6 @@
 				style:transform={`translate(${x}px, ${y}px)`}
 				onclick={(event) => tap(event, id)}
 				onfocus={(event) => event.currentTarget.matches(':focus-visible') && onselect(id)}
-				ondblclick={(event) => event.stopPropagation()}
 				title={name}
 			>
 				<span class="sr-only">{name}, {heights[id].toFixed(1)} m</span>

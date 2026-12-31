@@ -111,7 +111,8 @@
 									stroke-linejoin="round"
 								/>
 							</svg>
-							Surf
+							<!-- On a phone, a long name of a place needs the space of this word. -->
+							<span class={['max-[24rem]:sr-only', report.place.name.length > 10 && 'text']}>Surf</span>
 						</a>
 						{#if supported}
 							<button type="button" class="turn" onclick={() => stage.turn(45)}>
