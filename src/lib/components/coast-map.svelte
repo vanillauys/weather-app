@@ -285,16 +285,19 @@
 			const { id, facingDeg, name } = pin.spot;
 			const [w, h] = [pin === active ? 100 + name.length * 8.5 : 74, 36];
 			const middle = onScreen(pin, goal);
-			// A label above or below its beach can move sideways, to stay in the map.
-			const shift = Math.min(width - w / 2 - 6, Math.max(w / 2 + 6, middle.x)) - middle.x;
+			// A label above or below its beach can move sideways, to stay in the map and off the button.
+			const shift = (y: number) => {
+				const right = width - (middle.y + y - h / 2 > corner.height ? 6 : corner.width + 1);
+				return Math.max(w / 2 + 6, Math.min(right - w / 2, middle.x)) - middle.x;
+			};
 			const box = (at: Point) => ({ id, x: middle.x + at.x, y: middle.y + at.y, w, h });
 			const options = SIDES.toSorted(
 				(a, b) => angleBetween(a.deg, facingDeg) - angleBetween(b.deg, facingDeg)
 			)
-				.map((side) => ({
-					x: side.x ? side.x * (w / 2 + GAP) : pin === active ? shift : 0,
-					y: side.y * (h / 2 + GAP)
-				}))
+				.map((side) => {
+					const y = side.y * (h / 2 + GAP);
+					return { x: side.x ? side.x * (w / 2 + GAP) : pin === active ? shift(y) : 0, y };
+				})
 				.filter((at) => seen(box(at)));
 			// The active label always shows. It covers as few beaches as possible.
 			const side =

@@ -35,6 +35,8 @@
 
 	/** The same condition as the variant `wide` in layout.css. */
 	const wide = new MediaQuery('(width >= 64rem) or ((width >= 40rem) and (height < 32rem))', false);
+	/** A small phone. The map needs the space of the large cards. */
+	const short = new MediaQuery('height < 40rem', false);
 	const hover = new MediaQuery('hover: hover', false);
 	/** The row to swipe, below the map of a phone. */
 	const strip = $derived(!wide.current && view.mode === 'map');
@@ -323,7 +325,7 @@
 								{spot}
 								at={(ms) => momentOf(data.coast, id, ms)}
 								{mostM}
-								{small}
+								small={small || (strip && short.current)}
 								active={id === (strip ? activeId : view.activeId)}
 								opens={!strip}
 								bind:open={() => openId === id, (open) => setOpen(open ? id : null)}
