@@ -4,6 +4,7 @@ import { skyCss, skyFor } from '$lib/weather/sky';
 import { sunAt, sunTimes } from '$lib/weather/sun';
 import { DAY_MS, HOUR_MS } from '$lib/weather/timeline';
 import type { Region } from './coast-map';
+import type { Filter } from './filters';
 import { placeOf, SPOTS } from './spots';
 
 /** South Africa has one time zone and no summer time. */
@@ -58,6 +59,7 @@ export class SurfView {
 	mode = $state<'list' | 'map'>('list');
 	activeId = $state<string | null>(null);
 	region = $state<Region>('Whole coast');
+	filters = $state.raw<Filter[]>([]);
 
 	constructor(now: () => number) {
 		this.#now = now;

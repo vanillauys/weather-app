@@ -12,12 +12,14 @@
 	interface Props {
 		/** The wave height of each beach at the time on the timeline. */
 		heights: Record<SurfSpot['id'], number>;
-		activeId: string;
+		/** The beaches that pass the filters. */
+		matches: SurfSpot[];
+		activeId: string | undefined;
 		/** The map comes closer to a beach that the list opens. */
 		openId: string | null;
 		onselect: (id: string) => void;
 	}
-	let { heights, activeId, openId, onselect }: Props = $props();
+	let { heights, matches, activeId, openId, onselect }: Props = $props();
 
 	const view = getSurfView();
 
@@ -38,8 +40,9 @@
 		return { file, zoom, ...from, w: to.x - from.x, h: to.y - from.y };
 	});
 	const [coast] = pictures;
-	const pins = SPOTS.map((spot) => ({ spot, ...onMap(spot) }));
-	const pinOf = (id: string) => pins.find(({ spot }) => spot.id === id)!;
+	const places = SPOTS.map((spot) => ({ spot, ...onMap(spot) }));
+	const pinOf = (id: string) => places.find(({ spot }) => spot.id === id)!;
+	const pins = $derived(places.filter(({ spot }) => matches.includes(spot) || spot.id === activeId));
 	const names = NAMES.map((name) => ({ ...name, ...onMap(name) }));
 
 	const MOST = 12;
@@ -136,8 +139,8 @@
 	});
 	// The map moves only when the beach is not in view, or is at the edge.
 	$effect(() => {
+		if (!activeId || !width || !height) return;
 		const pin = pinOf(activeId);
-		if (!width || !height) return;
 		untrack(() => {
 			const { x, y } = onScreen(pin, goal);
 			const seen =
@@ -271,8 +274,8 @@
 			).length;
 		const seen = ({ x, y, w, h }: Box) =>
 			x - w / 2 > 4 && x + w / 2 < width - 4 && y - h / 2 > 4 && y + h / 2 < tools;
-		const active = pinOf(activeId);
-		for (const pin of [active, ...pins.filter((other) => other !== active)]) {
+		const active = pins.find(({ spot }) => spot.id === activeId);
+		for (const pin of new Set([active ?? [], pins].flat())) {
 			const { id, facingDeg, name } = pin.spot;
 			const [w, h] = [pin === active ? 100 + name.length * 8.5 : 74, 36];
 			const middle = onScreen(pin, goal);

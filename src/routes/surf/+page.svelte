@@ -2,13 +2,14 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ListIcon from '@lucide/svelte/icons/list';
 	import MapIcon from '@lucide/svelte/icons/map';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { MediaQuery } from 'svelte/reactivity';
 	import CoastMap from '$lib/components/coast-map.svelte';
 	import SurfAnswer from '$lib/components/surf-answer.svelte';
 	import SurfCard from '$lib/components/surf-card.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
+	import SurfFilters from '$lib/components/surf-filters.svelte';
 	import SurfRegions from '$lib/components/surf-regions.svelte';
 	import SurfTimeline from '$lib/components/surf-timeline.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -16,6 +17,7 @@
 	import { motionOk } from '$lib/motion/gsap';
 	import { beginnerChoices, momentOf } from '$lib/surf/answer';
 	import { regionOf, spotsIn } from '$lib/surf/coast-map';
+	import { fits } from '$lib/surf/filters';
 	import { findSpot, SPOTS, type SurfSpot } from '$lib/surf/spots';
 	import { getSurfView } from '$lib/surf/view.svelte';
 	import { surfLabel, type SurfLabel } from '$lib/surf/waves';
@@ -36,10 +38,16 @@
 	/** The row to swipe, below the map of a phone. */
 	const strip = $derived(!wide.current && view.mode === 'map');
 
+	const matches = $derived(
+		SPOTS.filter((spot) => fits(view.filters, spot, momentOf(data.coast, spot.id, view.settledMs)))
+	);
 	const spots = $derived(spotsIn(view.region));
+	const shown = $derived(spots.filter((spot) => matches.includes(spot)));
 	const choices = $derived(beginnerChoices(data.coast, spots, view.day.hours));
-	/** The answer shows this beach, so the list does not show it again. */
-	const answerId = $derived(strip || view.order === 'coast' ? null : choices[0]?.spot.id);
+	/** The answer shows this beach, so the list does not show it again. With a filter, the list is complete. */
+	const answerId = $derived(
+		strip || view.order === 'coast' || view.filters.length ? null : choices[0]?.spot.id
+	);
 
 	const NOTES: Record<SurfLabel, string> = {
 		Gentle: 'Small waves, best for a beginner',
@@ -53,14 +61,14 @@
 		spots: SurfSpot[];
 	}
 	const groups = $derived.by((): Group[] => {
-		const rows = spots
+		const rows = shown
 			.filter((spot) => spot.id !== answerId)
 			.map((spot) => {
 				const height = momentOf(data.coast, spot.id, view.settledMs).heightM;
 				return { spot, height, label: surfLabel(height, spot.minLabel) };
 			});
 		// The neighbour of a beach on the map is also its neighbour in the row.
-		if (strip) return [{ title: 'Beaches', spots: rows.map(({ spot }) => spot) }];
+		if (strip && rows.length) return [{ title: 'Beaches', spots: rows.map(({ spot }) => spot) }];
 		const all =
 			view.order === 'size'
 				? (Object.keys(NOTES) as SurfLabel[]).map((label) => ({
@@ -78,14 +86,20 @@
 					}));
 		return all.filter((group) => group.spots.length);
 	});
-	const activeId = $derived(
-		view.activeId ?? answerId ?? choices[0]?.spot.id ?? groups[0].spots[0].id
-	);
+	const activeId = $derived.by(() => {
+		const best = choices[0]?.spot.id;
+		const inView = shown.map(({ id }) => id);
+		// The row of a phone has no answer above it.
+		if (best && !strip) inView.push(best);
+		return (
+			[view.activeId, best].find((id) => id && inView.includes(id)) ?? groups[0]?.spots[0].id
+		);
+	});
 
 	let list: HTMLElement;
 	let settling: ReturnType<typeof setTimeout>;
 
-	function show(id: string, behavior: ScrollBehavior) {
+	function show(id: string | undefined, behavior: ScrollBehavior) {
 		const item = list.querySelector<HTMLElement>(`[data-id="${id}"]`);
 		if (!item) return;
 		const space = list.clientHeight - item.offsetHeight;
@@ -101,9 +115,9 @@
 				wide.current
 					? Math.abs(el.offsetTop + el.offsetHeight / 2 - list.scrollTop - list.clientHeight / 2)
 					: Math.abs(el.offsetLeft - 16 - list.scrollLeft);
-			const nearest = [...list.querySelectorAll<HTMLElement>('[data-id]')].reduce((best, el) =>
-				gap(el) < gap(best) ? el : best
-			);
+			const items = [...list.querySelectorAll<HTMLElement>('[data-id]')];
+			if (!items.length) return;
+			const nearest = items.reduce((best, el) => (gap(el) < gap(best) ? el : best));
 			view.activeId = nearest.dataset.id!;
 		}, 120);
 	}
@@ -111,6 +125,7 @@
 	async function select(id: string) {
 		const spot = findSpot(id)!;
 		if (!spots.includes(spot)) view.openRegion(regionOf(spot));
+		if (!matches.includes(spot)) view.filters = [];
 		view.activeId = id;
 		await tick();
 		show(id, motionOk() ? 'smooth' : 'instant');
@@ -128,6 +143,12 @@
 		await tick();
 		show(activeId, 'instant');
 	}
+
+	// When the row gets other beaches, it goes back to the open one.
+	$effect(() => {
+		shown;
+		untrack(() => strip && show(activeId, 'instant'));
+	});
 
 	onMount(() => {
 		if (view.activeId) show(view.activeId, 'instant');
@@ -199,11 +220,12 @@
 
 	<div
 		class={[
-			'min-h-0 px-4 pb-3 wide:col-start-1 wide:row-span-2 wide:row-start-1 wide:py-4 wide:pr-0',
+			'relative min-h-0 px-4 pb-3 wide:col-start-1 wide:row-span-2 wide:row-start-1 wide:py-4 wide:pr-0',
 			view.mode === 'list' && 'narrow:hidden'
 		]}
 	>
-		<CoastMap {heights} {activeId} {openId} onselect={select} />
+		<CoastMap {heights} {matches} {activeId} {openId} onselect={select} />
+		<div class="absolute top-3 right-7 wide:hidden"><SurfFilters count={shown.length} /></div>
 	</div>
 
 	<div
@@ -226,12 +248,23 @@
 				<h2 class="font-display text-2xl font-bold">
 					{view.region === 'Whole coast' ? 'All beaches' : view.region}
 				</h2>
-				{@render choice(
-					'Order of the beaches',
-					[['size', 'Small first'], ['coast', 'Along the coast']],
-					() => view.order,
-					(order) => (view.order = order as typeof view.order)
-				)}
+				<div class="flex items-center justify-between gap-2 max-@lg:w-full">
+					{@render choice(
+						'Order of the beaches',
+						[['size', 'Small first'], ['coast', 'Along the coast']],
+						() => view.order,
+						(order) => (view.order = order as typeof view.order)
+					)}
+					<SurfFilters count={shown.length} />
+				</div>
+			</div>
+		{/if}
+		{#if strip}<h2 class="sr-only">Beaches</h2>{/if}
+		{#if !shown.length}
+			<div class={['rounded-3xl bg-card p-6', !strip && 'mt-5']}>
+				<p class="font-display text-xl font-bold">No beach fits these filters</p>
+				<p class="mt-1 text-muted-foreground">Remove a filter, or choose another time.</p>
+				<Button class="mt-4 h-11 px-5 text-base" onclick={() => (view.filters = [])}>Clear the filters</Button>
 			</div>
 		{/if}
 		{#each groups as { title, note, label, spots: inside } (title)}
