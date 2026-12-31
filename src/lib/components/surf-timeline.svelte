@@ -10,6 +10,8 @@
 	const index = $derived(hours.indexOf(view.ms));
 	/** The width of one hour, in percent. */
 	const cell = $derived(100 / hours.length);
+	/** The badge covers this number of hours next to it. The last badge moves to the left, into the page. */
+	const covered = $derived(index === hours.length - 1 ? 2 : 1);
 	const time = (ms: number) => fmtTime(ms, SAST_SECONDS);
 </script>
 
@@ -39,13 +41,13 @@
 		<div class="flex h-5 text-xs text-muted-foreground tabular-nums" aria-hidden="true">
 			{#each hours as hour, i (hour)}
 				<span class={['flex w-0 flex-1', i ? 'justify-center' : 'sm:justify-center']}>
-					{Number(time(hour).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1 ? time(hour) : ''}
+					{Number(time(hour).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > covered ? time(hour) : ''}
 				</span>
 			{/each}
 		</div>
 		<Badge
-			class="pointer-events-none absolute bottom-0 w-14 -translate-x-1/2 bg-(--time) text-sm font-bold text-white tabular-nums"
-			style={`left: clamp(1.75rem, ${(index + 0.5) * cell}%, 100% - 1.75rem)`}
+			class="pointer-events-none absolute bottom-0 w-12.5 -translate-x-1/2 px-0 bg-(--time) text-sm font-bold text-white tabular-nums"
+			style={`left: clamp(1.5625rem, ${(index + 0.5) * cell}%, 100% - 1.5625rem)`}
 			aria-hidden="true"
 		>
 			{view.timeText}

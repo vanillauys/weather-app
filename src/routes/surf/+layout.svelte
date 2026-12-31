@@ -1,4 +1,6 @@
 <script lang="ts">
+	import textFont from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url';
+	import titleFont from '@fontsource-variable/national-park/files/national-park-latin-wght-normal.woff2?url';
 	import { onNavigate } from '$app/navigation';
 	import { motionOk } from '$lib/motion/gsap';
 	import { setSurfView, SurfView } from '$lib/surf/view.svelte';
@@ -20,6 +22,12 @@
 		});
 	});
 </script>
+
+<svelte:head>
+	{#each [titleFont, textFont] as font (font)}
+		<link rel="preload" href={font} as="font" type="font/woff2" crossorigin="anonymous" />
+	{/each}
+</svelte:head>
 
 <div class="surf bg-background text-foreground">{@render children()}</div>
 
@@ -43,6 +51,10 @@
 		--input: oklch(0.24 0.03 255 / 0.2);
 		--ring: oklch(0.45 0.09 230);
 		--time: oklch(0.53 0.185 36);
+	}
+	/* A tap during the transition goes to the page. */
+	:global(::view-transition) {
+		pointer-events: none;
 	}
 	:global(::view-transition-group(beach)) {
 		animation-duration: 450ms;

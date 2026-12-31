@@ -71,9 +71,11 @@
 	const skyline = $derived(skylineOf(spot.id));
 	const wind = $derived(windState(now.windDeg, now.windKmh, spot.facingDeg));
 	const sun = $derived(sunAt(placeOf(spot), ms));
+	/** With a lower sun, the sky is too dark for the text. */
+	const LOWEST_SUN_DEG = 2;
 	const sky = $derived(
 		skyCss(
-			skyFor(sun.altitude, {
+			skyFor(Math.max(LOWEST_SUN_DEG, sun.altitude), {
 				kind: now.cloudPercent < 30 ? 'clear' : now.cloudPercent < 75 ? 'partly' : 'clouds',
 				cloudPercent: now.cloudPercent
 			})
@@ -114,21 +116,24 @@
 				<path d="M0 26C2 17 9 16 15 17 18 6 29 3 37 8 44-2 60-1 65 8 75 4 84 9 85 17 93 16 99 19 100 26Z" />
 			</svg>
 		{/each}
-		<svg
-			class="land"
-			viewBox="0 -100 144 100"
-			preserveAspectRatio="none"
-			style:bottom={`${back - 1}px`}
-			style:height={`min(${((skyline.peakDeg * RISE) / VIEW_DEG) * 100}cqw, 44cqh)`}
-		>
-			{#each skyline.layers.toReversed() as d, i (i)}
-				<path {d} />
-			{/each}
-		</svg>
-		<div class={['sea', wind === 'messy' && 'messy']} style:height={`${back}px`}></div>
-		<div class="absolute inset-y-0 right-0" style:left={`${at}%`}>
-			<WavePicture heightM={now.heightM} hollow={spot.hollow} {scale} {wind} />
-		</div>
+		<!-- A picture that measures its own space has no scale on the server. -->
+		{#if scale}
+			<svg
+				class="land"
+				viewBox="0 -100 144 100"
+				preserveAspectRatio="none"
+				style:bottom={`${back - 1}px`}
+				style:height={`min(${((skyline.peakDeg * RISE) / VIEW_DEG) * 100}cqw, 44cqh)`}
+			>
+				{#each skyline.layers.toReversed() as d, i (i)}
+					<path {d} />
+				{/each}
+			</svg>
+			<div class={['sea', wind === 'messy' && 'messy']} style:height={`${back}px`}></div>
+			<div class="absolute inset-y-0 right-0" style:left={`${at}%`}>
+				<WavePicture heightM={now.heightM} hollow={spot.hollow} {scale} {wind} />
+			</div>
+		{/if}
 	</div>
 	<div class="water absolute inset-x-0 bottom-0" style:height={`${front}px`}></div>
 	<div class="relative h-full text-(--ink-upper)">{@render children()}</div>

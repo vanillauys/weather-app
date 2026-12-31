@@ -90,7 +90,7 @@
 </script>
 
 <!-- One hour is one column through the three rows. The full chart is the slider for the time. -->
-<div class="chart relative select-none tabular-nums" bind:clientWidth={width}>
+<div class="chart relative min-h-86.75 select-none tabular-nums" bind:clientWidth={width}>
 	{#if width}
 		<div
 			class="column absolute top-0 bottom-0 left-0 rounded-xl bg-(--time)/10"
@@ -182,7 +182,7 @@
 				{#each hours as { ms }, i (ms)}
 					<span class={['flex w-0 flex-1', (i || cell > 44) && 'justify-center']}>
 						{#if i === index}
-							<b class="badge z-1 rounded-full bg-(--time) px-2 text-sm leading-6 whitespace-nowrap text-white">{view.timeText}</b>
+							<b class="badge z-1 rounded-full bg-(--time) px-1.5 text-sm leading-6 whitespace-nowrap text-white">{view.timeText}</b>
 						{:else if Number(time(ms).slice(0, 2)) % 3 === 0 && Math.abs(i - index) > 1}
 							{time(ms)}
 						{/if}
