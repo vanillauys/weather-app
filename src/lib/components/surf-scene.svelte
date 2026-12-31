@@ -145,9 +145,9 @@
 			face,
 			land: lit ? landCanvas! : null,
 			landHeight: Math.min(((skyline.peakDeg * RISE) / VIEW_DEG) * width, 0.44 * height),
-			clouds: browser ? litClouds(sky, toSun) : [],
+			clouds: browser ? litClouds(sky, toSun, now.cloudPercent) : [],
 			cloudPercent: now.cloudPercent,
-			seed: SPOTS.indexOf(spot) * 97
+			seed: SPOTS.findIndex(({ id }) => id === spot.id) * 97
 		};
 	});
 

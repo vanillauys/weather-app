@@ -35,11 +35,11 @@ function shapes(): Float32Array[] {
 			const from = k * 31;
 			let puffs = 0;
 			for (let octave = 0, size = 3.2, power = 0.5; octave < 6; octave++, size *= 2.05, power *= 0.52) {
-				puffs += power * (1 - Math.abs(2 * noise(x * size + from, y * size * 0.9 + octave * 7) - 1));
+				puffs += power * Math.abs(2 * noise(x * size + from, y * size * 0.9 + octave * 7) - 1);
 			}
 			const below = 0.78 - y;
 			const inside = Math.min((y - (0.8 - heap)) * 2.6, (below + 0.08) * 5);
-			return step(0.05, 0.5, inside + (puffs - 0.62) * 1.05) * step(1, 0.82, Math.abs(x));
+			return step(0.02, 0.42, inside + (puffs - 0.36) * 1.5) * step(1, 0.82, Math.abs(x));
 		})
 	));
 }
@@ -50,8 +50,16 @@ const pictures = new Map<string, HTMLCanvasElement[]>();
  * The clouds with their light. `toSun` is the direction of the sun on the screen: x to the right, y up.
  * Beaches with the same light share the same pictures.
  */
-export function litClouds(sky: Sky, toSun: { x: number; y: number }): HTMLCanvasElement[] {
-	const key = [...sky.cloudLit, ...sky.cloudShade, toSun.x, toSun.y].map((v) => v.toFixed(1)).join();
+export function litClouds(
+	sky: Sky,
+	toSun: { x: number; y: number },
+	cloudPercent: number
+): HTMLCanvasElement[] {
+	// Below a full cover, no cloud gets much light from the sun.
+	const sunlight = 0.75 * (1 - 0.7 * step(40, 95, cloudPercent));
+	const key = [...sky.cloudLit, ...sky.cloudShade, toSun.x, toSun.y, sunlight]
+		.map((value) => value.toFixed(1))
+		.join();
 	const ready = pictures.get(key);
 	if (ready) return ready;
 	if (pictures.size > 40) pictures.clear();
@@ -73,7 +81,7 @@ export function litClouds(sky: Sky, toSun: { x: number; y: number }): HTMLCanvas
 			}
 			const light = Math.exp(-shade * 0.5);
 			for (let c = 0; c < 3; c++) {
-				const value = sky.cloudShade[c] * 0.95 + sky.cloudLit[c] * light * 0.75;
+				const value = sky.cloudShade[c] * 0.95 + sky.cloudLit[c] * light * sunlight;
 				picture.data[i * 4 + c] = 255 * Math.min(1, value) ** (1 / 2.2);
 			}
 			picture.data[i * 4 + 3] = 255 * thick[i] * 0.94;
