@@ -175,13 +175,13 @@ const saltrTides = remember(SALTR_TTL_MS, async (id) => {
 	};
 });
 
-/** From the present hour to the end of the fifth day. */
-const upcoming = (hours: SurfHour[], nowMs: number) =>
-	hours.filter((hour) => hour.ms > nowMs - HOUR_MS && hour.ms <= nowMs + DAYS * DAY_MS + HOUR_MS);
+/** From the start of today to the end of the fifth day. */
+const fiveDays = (hours: SurfHour[], nowMs: number) =>
+	hours.filter((hour) => hour.ms <= nowMs + DAYS * DAY_MS + HOUR_MS);
 
 export async function getCoast(): Promise<Coast> {
 	const nowMs = Date.now();
-	const spots = (await forecast()).spots.map((hours) => upcoming(hours, nowMs));
+	const spots = (await forecast()).spots.map((hours) => fiveDays(hours, nowMs));
 	const count = Math.min(...spots.map((hours) => hours.length));
 	return {
 		firstMs: spots[0][0].ms,
@@ -219,7 +219,7 @@ export async function getBeach(spot: SurfSpot): Promise<Beach> {
 	const gauged = saltr && fitTide(hours, saltr.tides);
 	return {
 		updatedMs,
-		hours: upcoming(gauged ?? hours, nowMs),
+		hours: fiveDays(gauged ?? hours, nowMs),
 		saltrPage: gauged && saltr!.page,
 		sand: RAYS[spot.id].sand
 	};

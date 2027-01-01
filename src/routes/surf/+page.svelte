@@ -46,7 +46,7 @@
 	);
 	const spots = $derived(spotsIn(view.region));
 	const shown = $derived(spots.filter((spot) => matches.includes(spot)));
-	const choices = $derived(beginnerChoices(data.coast, spots, view.day.hours));
+	const choices = $derived(beginnerChoices(data.coast, spots, view.day.ahead));
 	/** The answer shows this beach, so the list does not show it again. With a filter, the list is complete. */
 	const answerId = $derived(
 		strip || view.order === 'coast' || view.filters.length ? null : choices[0]?.spot.id

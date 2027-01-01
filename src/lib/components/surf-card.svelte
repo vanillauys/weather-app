@@ -53,7 +53,7 @@
 	});
 
 	/** The hours with the full colour in the chart. */
-	const good = $derived(longestRun(view.day.hours, (ms) => goodWind(spot, at(ms))));
+	const good = $derived(longestRun(view.day.ahead, (ms) => goodWind(spot, at(ms))));
 	const facts = $derived([
 		['Good wind', good ? `${time(good.startMs)}–${time(good.endMs)}` : 'No hours'],
 		['Between waves', beach && `${Math.round(surfAt(beach.hours, view.ms).periodS)} s`],

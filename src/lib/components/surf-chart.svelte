@@ -31,6 +31,8 @@
 	);
 	const index = $derived(view.day.hours.indexOf(view.ms));
 	const now = $derived(hours[index]);
+	/** The hours that are over are pale. */
+	const pale = (i: number) => i !== index && view.isOver(hours[i].ms);
 	let width = $state(0);
 	/** The width of one hour. */
 	const cell = $derived(width / hours.length);
@@ -128,7 +130,7 @@
 					{#each hours as hour, i (hour.ms)}
 						<div class="relative flex h-full flex-1 items-end justify-center">
 							<i
-								class="w-[calc(100%-4px)] max-w-6 rounded-t-[4px] bg-(--bar)"
+								class={['w-[calc(100%-4px)] max-w-6 rounded-t-[4px] bg-(--bar)', pale(i) && 'opacity-30']}
 								data-label={surfLabel(hour.heightM, spot.minLabel)}
 								style:height={`${(hour.heightM / topM) * 100}%`}
 							></i>
@@ -177,7 +179,7 @@
 						<div class="relative flex h-full w-0 flex-1 items-end justify-center">
 							{#each [hour.gustKmh, hour.windKmh] as speed, k (k)}
 								<i
-									class={['speed', !k && 'opacity-35']}
+									class={['speed', pale(i) ? 'opacity-20' : !k && 'opacity-35']}
 									data-messy={stateOf(hour) === 'messy' || undefined}
 									style:height={`${(speed / topKmh) * 100}%`}
 								></i>
@@ -199,7 +201,7 @@
 						<div class="flex w-0 flex-1 items-center justify-center gap-1">
 							<svg
 								viewBox="-8 -8 16 16"
-								class="size-3.5 flex-none"
+								class={['size-3.5 flex-none', pale(i) && 'opacity-35']}
 								style:rotate={`${hour.windDeg + 180 - spot.facingDeg}deg`}
 							>
 								<path d="M-6 0H5M1-4.500L5.500 0 1 4.500" />
@@ -216,6 +218,7 @@
 			<svg {width} height={TIDE} class="mt-1 block overflow-hidden rounded-b-xl">
 				<path d={tide.area} fill="var(--tide)" opacity=".14" />
 				<path d={tide.line} fill="none" stroke="var(--tide)" stroke-width="2" stroke-linecap="round" />
+				<rect width={hours.filter(({ ms }) => view.isOver(ms)).length * cell} height={TIDE} fill="var(--card)" opacity=".65" />
 				{#each tide.turns as { kind, ms, x, y } (ms)}
 					<circle cx={x} cy={y} r="4" fill="var(--tide)" stroke="var(--card)" stroke-width="2" />
 					<text x={Math.min(width - 34, Math.max(34, x))} y={kind === 'High' ? y - 9 : y - 10}>{kind} {time(ms)}</text>

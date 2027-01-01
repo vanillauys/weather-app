@@ -21,8 +21,10 @@ export interface SurfDay {
 	longLabel: string;
 	/** "today", or "on Friday". */
 	inText: string;
-	/** The hours with daylight that are not over yet. */
+	/** All the hours with daylight. */
 	hours: number[];
+	/** The hours that are not over yet. */
+	ahead: number[];
 }
 
 function surfDays(nowMs: number): SurfDay[] {
@@ -34,14 +36,16 @@ function surfDays(nowMs: number): SurfDay[] {
 		const { sunriseMs, sunsetMs } = sunTimes(LIGHT, startMs + DAY_MS / 2, SAST_SECONDS);
 		const hours: number[] = [];
 		for (let ms = startMs; ms < startMs + DAY_MS; ms += HOUR_MS) {
-			if (ms >= sunriseMs! && ms <= sunsetMs! && ms > nowMs - HOUR_MS) hours.push(ms);
+			if (ms >= sunriseMs! && ms <= sunsetMs!) hours.push(ms);
 		}
-		if (hours.length < 2) continue;
+		const ahead = hours.filter((ms) => ms > nowMs - HOUR_MS);
+		if (ahead.length < 2) continue;
 		days.push({
 			label: i === 0 ? 'Today' : fmtWeekdayAt(startMs, SAST_SECONDS),
 			longLabel: fmtDayLong(startMs, SAST_SECONDS),
 			inText: i === 0 ? 'today' : `on ${fmtDayLong(startMs, SAST_SECONDS).split(' ')[0]}`,
-			hours
+			hours,
+			ahead
 		});
 	}
 	return days;
@@ -70,7 +74,7 @@ export class SurfView {
 	/** The time after the user lets the slider go. The list gets its order from it. */
 	readonly settledMs = $derived(this.#nearest(this.#settledMs));
 	readonly day = $derived(this.days.find((day) => this.ms <= day.hours.at(-1)!) ?? this.days[0]);
-	readonly live = $derived.by(() => this.ms <= this.#now());
+	readonly live = $derived.by(() => this.ms <= this.#now() && !this.isOver(this.ms));
 	readonly timeText = $derived(this.live ? 'Now' : fmtTime(this.ms, SAST_SECONDS));
 
 	/** The colour of a clear sky at each hour of the day, near the horizon. */
@@ -80,11 +84,15 @@ export class SurfView {
 			.join()
 	);
 
+	isOver(ms: number): boolean {
+		return ms <= this.#now() - HOUR_MS;
+	}
+
 	/** The nearest hour that the timeline has. */
 	#nearest(ms: number | null): number {
 		const [first] = this.days;
 		if (ms === null) {
-			if (first.hours[0] <= this.#now()) return first.hours[0];
+			if (first.ahead[0] <= this.#now()) return first.ahead[0];
 			return this.#sameClock(first, MORNING_HOUR * HOUR_MS);
 		}
 		const hours = this.days.flatMap((day) => day.hours);
@@ -92,7 +100,7 @@ export class SurfView {
 	}
 
 	#sameClock(day: SurfDay, time: number): number {
-		return day.hours.reduce((best, hour) =>
+		return day.ahead.reduce((best, hour) =>
 			Math.abs(clock(hour) - time) < Math.abs(clock(best) - time) ? hour : best
 		);
 	}

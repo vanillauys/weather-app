@@ -33,12 +33,12 @@
 		if (best) return null;
 		const from = view.days.indexOf(view.day);
 		return view.days
-			.map((other, i) => ({ other, far: Math.abs(i - from), choice: beginnerChoices(coast, spots, other.hours)[0] }))
+			.map((other, i) => ({ other, far: Math.abs(i - from), choice: beginnerChoices(coast, spots, other.ahead)[0] }))
 			.filter(({ choice }) => choice)
 			.sort((a, b) => a.far - b.far)[0];
 	});
 	const elsewhere = $derived(
-		best || spots === SPOTS ? null : beginnerChoices(coast, SPOTS, view.day.hours)[0]
+		best || spots === SPOTS ? null : beginnerChoices(coast, SPOTS, view.day.ahead)[0]
 	);
 	const at = $derived((ms: number) => momentOf(coast, best!.spot.id, ms));
 </script>
@@ -46,7 +46,7 @@
 {#if best}
 	{@const { spot } = best}
 	{@const now = at(view.ms)}
-	{@const advice = advise(spot, view.day.hours, at, day)}
+	{@const advice = advise(spot, view.day.ahead, at, day)}
 	<!-- The mouse and the keyboard select a beach, as on the cards. -->
 	<section
 		class="overflow-hidden rounded-3xl bg-card"

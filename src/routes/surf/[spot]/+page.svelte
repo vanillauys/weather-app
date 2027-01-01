@@ -37,12 +37,12 @@
 	const period = $derived(Math.round(surf.periodS));
 	const waterC = $derived(Math.round(surf.waterC));
 
-	const advice = $derived(advise(spot, view.day.hours, at, view.day.inText));
+	const advice = $derived(advise(spot, view.day.ahead, at, view.day.inText));
 	/** Without good hours on this day, the next day that has some. */
 	const better = $derived(
 		advice.span
 			? null
-			: view.days.find((day) => day !== view.day && advise(spot, day.hours, at, day.inText).span)
+			: view.days.find((day) => day !== view.day && advise(spot, day.ahead, at, day.inText).span)
 	);
 	const inSpan = $derived(
 		advice.span && view.ms >= advice.span.startMs && view.ms <= advice.span.endMs

@@ -40,7 +40,7 @@ export function advise(spot: SurfSpot, dayHours: number[], at: At, day: string):
 	if (!span) {
 		const messy = dayHours.some((ms) => windAt(spot, at(ms)) === 'messy');
 		return {
-			title: `No good hours ${day}`,
+			title: `No good hours ${day === 'today' ? 'left today' : day}`,
 			text: messy ? 'The wind makes the waves messy.' : 'A strong wind blows out to sea.',
 			span
 		};
@@ -48,7 +48,9 @@ export function advise(spot: SurfSpot, dayHours: number[], at: At, day: string):
 	const [fromStart, toEnd] = [span.startMs === dayHours[0], span.endMs === dayHours.at(-1)];
 	const when =
 		fromStart && toEnd
-			? `at any time ${day}`
+			? dayHours.length < 6
+				? 'before sunset'
+				: `at any time ${day}`
 			: toEnd
 				? `after ${time(span.startMs)}`
 				: fromStart

@@ -18,7 +18,7 @@
 	const most = $derived(Math.max(1.3, ...hours.map((hour) => hour.heightM)));
 </script>
 
-<!-- The waves of the day. The hours with messy wind are pale. The text next to it says the same. -->
+<!-- The waves of the day. The hours with messy wind are pale, and the hours that are over. The text next to it says the same. -->
 <div
 	class={[
 		'grid cursor-ew-resize touch-pan-y grid-rows-[minmax(0,1fr)_auto] text-xs tabular-nums select-none',
@@ -32,7 +32,7 @@
 			<i
 				class={[
 					'flex-1 rounded-t-[4px] bg-(--bar) transition-[height] duration-300 motion-reduce:transition-none',
-					!goodWind(spot, hour) && 'opacity-30'
+					(!goodWind(spot, hour) || view.isOver(hour.ms)) && 'opacity-30'
 				]}
 				data-label={surfLabel(hour.heightM, spot.minLabel)}
 				style:height={`${(hour.heightM / most) * 100}%`}
