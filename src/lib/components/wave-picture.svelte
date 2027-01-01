@@ -12,6 +12,8 @@
 	}
 	const kept = new Map<number, Shape>();
 
+	export { rider };
+
 	const line = (points: number[][]) => pathThrough(points, 3);
 
 	/** A wave of 1 m. The picture scales it, so a new height needs no new shape. */
@@ -134,6 +136,22 @@
 	});
 </script>
 
+<!-- One unit is 1 cm. The surfer sits on the board and looks at the wave. The water hides the legs. -->
+{#snippet rider()}
+	<path d="M-98 26C-50 6 50-6 110-37 76 8-40 28-98 26Z" fill="oklch(.66 .2 40)" />
+	<path d="M-8-10 31-8 35 30" class="limb" stroke-width="14" />
+	<path
+		d="M-4-70C-13-67-17-59-18-47-19-36-18-26-20-14-21-5-15 0-7 0L6-5C4-18 7-29 9-42 11-55 10-64 3-69Z"
+		fill="#14202b"
+	/>
+	<path d="M-1-66 3-76" class="limb skin" stroke-width="7.5" />
+	<ellipse cx="4.5" cy="-81.5" rx="8" ry="9.5" class="skin" />
+	<path d="M-3-74C-9-84-4-94 6-93.5 13-93 15-88 13-84.5 9-88 5-87.5 3-83 2-79 1-75-3-74Z" fill="#14202b" />
+	<path d="M29-18 34-15" class="limb skin" stroke-width="6.5" />
+	<path d="M-5-59 5-36" class="limb arm" stroke-width="9.5" />
+	<path d="M5-36 28-19" class="limb arm" stroke-width="7.5" />
+{/snippet}
+
 <!-- The picture stands on the water. The text next to it says the same, so a screen reader skips it. -->
 <svg width="100%" height="100%" overflow="visible" aria-hidden="true">
 	<linearGradient {id} x1="0" x2="0" y1="0" y2="1">
@@ -180,21 +198,7 @@
 	aria-hidden="true"
 >
 	<svg y="100%" overflow="visible">
-		<!-- One unit is 1 cm. The surfer sits on the board and looks at the wave. The water hides the legs. -->
-		<g transform={`scale(${scale / 100})`}>
-			<path d="M-98 26C-50 6 50-6 110-37 76 8-40 28-98 26Z" fill="oklch(.66 .2 40)" />
-			<path d="M-8-10 31-8 35 30" class="limb" stroke-width="14" />
-			<path
-				d="M-4-70C-13-67-17-59-18-47-19-36-18-26-20-14-21-5-15 0-7 0L6-5C4-18 7-29 9-42 11-55 10-64 3-69Z"
-				fill="#14202b"
-			/>
-			<path d="M-1-66 3-76" class="limb skin" stroke-width="7.5" />
-			<ellipse cx="4.5" cy="-81.5" rx="8" ry="9.5" class="skin" />
-			<path d="M-3-74C-9-84-4-94 6-93.5 13-93 15-88 13-84.5 9-88 5-87.5 3-83 2-79 1-75-3-74Z" fill="#14202b" />
-			<path d="M29-18 34-15" class="limb skin" stroke-width="6.5" />
-			<path d="M-5-59 5-36" class="limb arm" stroke-width="9.5" />
-			<path d="M5-36 28-19" class="limb arm" stroke-width="7.5" />
-		</g>
+		<g transform={`scale(${scale / 100})`}>{@render rider()}</g>
 	</svg>
 </svg>
 

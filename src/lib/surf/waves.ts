@@ -1,10 +1,13 @@
-// The model that turns the open-water forecast into waves at the beach.
+// The waves and the wind at a beach.
 
 export interface SurfHour {
 	ms: number;
-	/** The wave height in open water, before the beach changes it. */
-	openM: number;
+	/** The height of the breaking waves at the beach. */
+	heightM: number;
+	/** The seconds between two waves at the beach. */
 	periodS: number;
+	/** The wave height in open sea. */
+	openM: number;
 	/** The directions are where the waves and the wind come from. */
 	fromDeg: number;
 	windKmh: number;
@@ -21,13 +24,23 @@ export interface SurfHour {
 /** Degrees between two directions, 0 to 180. */
 export const angleBetween = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 
-/** The height of a breaking wave in metres (Komar and Gaughan, 1972). */
-export function breakerHeight(openM: number, periodS: number, fromDeg: number, facingDeg: number) {
-	const off = (angleBetween(fromDeg, facingDeg) * Math.PI) / 180;
-	// Swell bends around land, so a sheltered beach still gets half of it.
-	const shelter = Math.max(0.5, Math.sqrt(Math.max(0, Math.cos(off))));
-	return 0.39 * 9.81 ** 0.2 * (periodS * (openM * shelter) ** 2) ** 0.4;
+/** A wave breaks where its height is this part of the depth. */
+const BREAK = 0.78;
+/** After the break, the foam is lower. Thornton and Guza (1982) measured 0.42 for the mean height. */
+const FOAM = 0.6;
+
+/** The depth of the water where the waves break. */
+export const breakDepth = (heightM: number) => heightM / BREAK;
+
+/** The height of the waves above a depth of water. */
+export function heightAtDepth(breakerM: number, depthM: number): number {
+	const part = depthM / breakDepth(breakerM);
+	// A wave gets higher while it goes into shallow water (the law of Green).
+	return part > 1 ? breakerM / part ** 0.25 : depthM * (FOAM + (BREAK - FOAM) * part ** 4);
 }
+
+/** The metres from the edge of the water to a depth (Dean, 1991). `sand` is the shape of the beach. */
+export const distanceTo = (depthM: number, sand: number) => (depthM / sand) ** 1.5;
 
 export type SurfLabel = 'Gentle' | 'Medium' | 'Powerful';
 const LABELS: SurfLabel[] = ['Gentle', 'Medium', 'Powerful'];
@@ -79,8 +92,9 @@ export function surfAt(hours: SurfHour[], ms: number): SurfHour {
 	const turn = (x: number, y: number) => (x + (((y - x + 540) % 360) - 180) * t + 360) % 360;
 	return {
 		ms,
-		openM: mix(a.openM, b.openM),
+		heightM: mix(a.heightM, b.heightM),
 		periodS: mix(a.periodS, b.periodS),
+		openM: mix(a.openM, b.openM),
 		fromDeg: turn(a.fromDeg, b.fromDeg),
 		windKmh: mix(a.windKmh, b.windKmh),
 		gustKmh: mix(a.gustKmh, b.gustKmh),

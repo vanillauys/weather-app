@@ -145,8 +145,12 @@
 		const pin = pinOf(activeId);
 		untrack(() => {
 			const { x, y } = onScreen(pin, goal);
+			// The view of a region puts its outer beaches exactly on the edge.
 			const seen =
-				x > edge.x && x < width - edge.x && y > edge.top && y < height - edge.bottom + 24;
+				x > edge.x - 1 &&
+				x < width - edge.x + 1 &&
+				y > edge.top - 1 &&
+				y < height - edge.bottom + 24;
 			if (!seen) fly({ k: goal.k, x: pin.x, y: pin.y + 40 / goal.k }, 0.6, 'power2.out');
 		});
 	});

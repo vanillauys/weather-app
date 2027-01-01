@@ -30,10 +30,15 @@ to move the model through the next five days.
   longest time.
 - `/surf/{id}` shows one beach, for example `/surf/muizenberg-beach`. The list
   of the beaches is in `src/lib/surf/spots.ts`.
-- The wave height is an estimate for the beach. `src/lib/surf/waves.ts`
-  calculates it from the forecast for open water.
-- The picture shows a typical wave for the type of beach. No data exists for
-  the sea floor.
+- The wave height is an estimate for the beach. `scripts/coast/rays.ts` follows
+  the waves back from each beach to the open sea, around the land and over the
+  sea floor. It writes how much of each wave gets to the beach into
+  `src/lib/server/rays.json`. The server uses this table with the forecast for
+  the open sea (`src/lib/server/surf.ts`).
+- The heights at each depth come from `heightAtDepth` in
+  `src/lib/surf/waves.ts`. The map of the sea floor has one depth for each
+  450 m, so the distances from the sand are estimates.
+- The picture shows a typical wave for the type of beach.
 - The mountains behind each beach are the real ones. The scripts below calculate
   them, and the pictures of the map, from height data. Run them again only when
   a beach changes.
@@ -42,6 +47,8 @@ to move the model through the next five days.
   the lines in the air (`src/lib/surf/life.ts`). Only the pictures in view move.
 
 ```sh
+# src/lib/server/rays.json
+bun scripts/coast/rays.ts
 # src/lib/surf/skylines.json and static/surf/land/*.webp
 nix shell nixpkgs#libwebp -c bun scripts/coast/skylines.ts
 # static/surf/*.webp
@@ -63,8 +70,9 @@ nix shell nixpkgs#libwebp -c bun scripts/coast/map.ts
 | Search for a landmark or a region | Wikipedia, directly from the browser | none |
 | Shape of the land | Terrain Tiles on AWS | none |
 | Surf: waves, wind, water, UV | Open-Meteo | none |
-| Surf: score and tide | Saltr | none |
-| Surf: coastline of the map | OpenStreetMap (ODbL) | none |
+| Surf: tide | Saltr | none |
+| Surf: depth of the sea | GEBCO 2025 Grid (public domain) | none |
+| Surf: coastline | OpenStreetMap (ODbL) | none |
 | Surf: photo of a beach from above | Google Maps, directly from the browser | `PUBLIC_GOOGLE_MAPS_API_KEY` |
 
 ## Configuration

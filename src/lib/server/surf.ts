@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { SPOTS, type SurfSpot } from '$lib/surf/spots';
-import { breakerHeight, type SurfHour } from '$lib/surf/waves';
+import type { SurfHour } from '$lib/surf/waves';
 import { DAY_MS, HOUR_MS } from '$lib/weather/timeline';
+import rays from './rays.json';
 
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 const WIND_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -14,12 +15,19 @@ const DAYS = 5;
 /** East of this longitude, Saltr has no tide gauge near the spots. */
 const LAST_GAUGE_LON = 19.5;
 
-export interface Saltr {
-	score: number;
-	rating: string;
-	page: string;
-	updatedMs: number;
+/** The open sea has three groups of waves. Each group has its own height, period, and direction. */
+const GROUPS = ['swell_wave', 'secondary_swell_wave', 'wind_wave'] as const;
+
+/** `scripts/coast/rays.ts` calculates these values. */
+interface Rays {
+	/** The place in open sea with the waves for this beach. */
+	sea: number;
+	/** The shape of the sand below the water. */
+	sand: number;
+	/** The part of the wave height that gets to the beach, in percent. For each period: each direction. */
+	reach: number[][];
 }
+const RAYS: Record<SurfSpot['id'], Rays> = rays.spots;
 
 /** One value for each hour. */
 export interface CoastSpot {
@@ -44,9 +52,9 @@ export interface Beach {
 	/** The time of the forecast request. */
 	updatedMs: number;
 	hours: SurfHour[];
-	/** Null when Saltr does not answer. */
-	saltr: Saltr | null;
-	tideSource: 'Saltr' | 'Open-Meteo';
+	/** The page of Saltr with the tide of this beach. Null when the tide is from Open-Meteo. */
+	saltrPage: string | null;
+	sand: number;
 }
 
 /** Keep the answer of a call. A stale answer beats an error page. */
@@ -68,40 +76,80 @@ function remember<T>(ttlMs: number, load: (key: string) => Promise<T>) {
 	};
 }
 
-/** One request gives the hours of all the spots, in the order of SPOTS. */
+/** The part of a wave height that gets to a beach, between the values of the table. */
+function reachOf(reach: number[][], periodS: number, fromDeg: number): number {
+	const [first, second] = rays.periods;
+	const row = Math.min(reach.length - 1.001, Math.max(0, (periodS - first) / (second - first)));
+	const column = (fromDeg / 360) * reach[0].length;
+	const [i, j] = [Math.floor(row), Math.floor(column)];
+	const [u, v] = [row - i, column - j];
+	const at = (down: number) =>
+		reach[i + down][j % reach[0].length] * (1 - v) + reach[i + down][(j + 1) % reach[0].length] * v;
+	return (at(0) * (1 - u) + at(1) * u) / 100;
+}
+
+/** The breaking waves at a beach. Each group of waves brings its own energy. */
+function atBeach({ reach }: Rays, groups: { heightM: number; periodS: number; fromDeg: number }[]) {
+	const flows = groups.map(
+		({ heightM, periodS, fromDeg }) => periodS * (heightM * reachOf(reach, periodS, fromDeg)) ** 2
+	);
+	const flow = flows.reduce((sum, value) => sum + value);
+	return {
+		// Komar and Gaughan, 1972.
+		heightM: 0.39 * 9.81 ** 0.2 * flow ** 0.4,
+		periodS: flow
+			? flows.reduce((sum, value, i) => sum + value * groups[i].periodS, 0) / flow
+			: groups[0].periodS
+	};
+}
+
+/** The hours of all the spots, in the order of SPOTS. */
 const forecast = remember(FORECAST_TTL_MS, async (): Promise<{ updatedMs: number; spots: SurfHour[][] }> => {
-	const position = {
-		latitude: SPOTS.map((spot) => spot.lat).join(),
-		longitude: SPOTS.map((spot) => spot.lon).join(),
+	const at = (places: number[][], hourly: string) => ({
+		latitude: places.map(([lat]) => lat).join(),
+		longitude: places.map(([, lon]) => lon).join(),
+		hourly,
 		forecast_days: '7',
 		timeformat: 'unixtime',
 		timezone: 'Africa/Johannesburg'
-	};
-	const [marine, wind] = await Promise.all([
+	});
+	const beaches = SPOTS.map(({ lat, lon }) => [lat, lon]);
+	const groupNames = GROUPS.map((name) => `${name}_height,${name}_period,${name}_direction`);
+	const [open, marine, wind] = await Promise.all([
+		request<{ hourly: OpenHours }[]>(
+			`${MARINE_URL}?${new URLSearchParams(at(rays.seas, `wave_height,wave_direction,${groupNames}`))}`
+		),
 		request<{ hourly: MarineHours }[]>(
-			`${MARINE_URL}?${new URLSearchParams({
-				...position,
-				hourly: 'wave_height,wave_period,wave_direction,sea_level_height_msl,sea_surface_temperature'
-			})}`
+			`${MARINE_URL}?${new URLSearchParams(at(beaches, 'sea_level_height_msl,sea_surface_temperature'))}`
 		),
 		request<{ hourly: WindHours }[]>(
 			`${WIND_URL}?${new URLSearchParams({
-				...position,
-				hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,uv_index,cloud_cover',
+				...at(
+					beaches,
+					'wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,uv_index,cloud_cover'
+				),
 				wind_speed_unit: 'kmh'
 			})}`
 		)
 	]);
-	const spots = marine.map(({ hourly: sea }, i) => {
-		const air = wind[i].hourly;
-		const lists = [sea, air].flatMap((hourly) => Object.values(hourly));
+	const spots = SPOTS.map((spot, i) => {
+		const beach = RAYS[spot.id];
+		const [waves, sea, air] = [open[beach.sea].hourly, marine[i].hourly, wind[i].hourly];
+		const lists = [waves, sea, air].flatMap((hourly) => Object.values(hourly));
 		// The last hours of the feed are empty.
 		const end = sea.time.findIndex((_, hour) => lists.some((list) => list[hour] == null));
 		return sea.time.slice(0, end === -1 ? undefined : end).map((seconds, hour) => ({
 			ms: seconds * 1000,
-			openM: sea.wave_height[hour]!,
-			periodS: sea.wave_period[hour]!,
-			fromDeg: sea.wave_direction[hour]!,
+			...atBeach(
+				beach,
+				GROUPS.map((name) => ({
+					heightM: waves[`${name}_height`][hour]!,
+					periodS: waves[`${name}_period`][hour]!,
+					fromDeg: waves[`${name}_direction`][hour]!
+				}))
+			),
+			openM: waves.wave_height[hour]!,
+			fromDeg: waves.wave_direction[hour]!,
 			windKmh: air.wind_speed_10m[hour]!,
 			gustKmh: air.wind_gusts_10m[hour]!,
 			windDeg: air.wind_direction_10m[hour]!,
@@ -117,18 +165,10 @@ const forecast = remember(FORECAST_TTL_MS, async (): Promise<{ updatedMs: number
 	return { updatedMs: Date.now(), spots };
 });
 
-const saltrSpot = remember(SALTR_TTL_MS, async (id) => {
-	const { links, conditions, forecast } = await request<SaltrSpot>(`${SALTR_URL}/${id}`, 3000);
-	const { surfing } = conditions.scores;
+const saltrTides = remember(SALTR_TTL_MS, async (id) => {
+	const { links, forecast } = await request<SaltrSpot>(`${SALTR_URL}/${id}`, 3000);
 	return {
-		score: surfing
-			? {
-					score: surfing.score,
-					rating: surfing.rating,
-					page: links.page,
-					updatedMs: Date.parse(conditions.updatedAt)
-				}
-			: null,
+		page: links.page,
 		tides: forecast
 			.map(({ time, tideHeightMetres }) => ({ ms: Date.parse(time), tideM: tideHeightMetres }))
 			.filter(({ tideM }) => Number.isFinite(tideM))
@@ -153,7 +193,7 @@ export async function getCoast(): Promise<Coast> {
 				return [
 					spot.id,
 					{
-						heightM: list((hour) => breakerHeight(hour.openM, hour.periodS, hour.fromDeg, spot.facingDeg), 2),
+						heightM: list((hour) => hour.heightM, 2),
 						periodS: list((hour) => hour.periodS),
 						windKmh: list((hour) => hour.windKmh, 1),
 						windDeg: list((hour) => hour.windDeg),
@@ -172,16 +212,16 @@ export async function getBeach(spot: SurfSpot): Promise<Beach> {
 	const nowMs = Date.now();
 	const [{ updatedMs, spots }, saltr] = await Promise.all([
 		forecast(),
-		// The page works without the score and the tide gauge.
-		saltrSpot(spot.id).catch(() => null)
+		// The page works without the tide gauge.
+		spot.lon < LAST_GAUGE_LON ? saltrTides(spot.id).catch(() => null) : null
 	]);
 	const hours = spots[SPOTS.indexOf(spot)];
-	const gauged = saltr && spot.lon < LAST_GAUGE_LON ? fitTide(hours, saltr.tides) : null;
+	const gauged = saltr && fitTide(hours, saltr.tides);
 	return {
 		updatedMs,
 		hours: upcoming(gauged ?? hours, nowMs),
-		saltr: saltr && saltr.score,
-		tideSource: gauged ? 'Saltr' : 'Open-Meteo'
+		saltrPage: gauged && saltr!.page,
+		sand: RAYS[spot.id].sand
 	};
 }
 
@@ -223,9 +263,12 @@ async function request<T>(url: string, limitMs = 10_000): Promise<T> {
 // ---- minimal wire types ----
 
 type Hours<K extends string> = { time: number[] } & Record<K, (number | null)[]>;
-type MarineHours = Hours<
-	'wave_height' | 'wave_period' | 'wave_direction' | 'sea_level_height_msl' | 'sea_surface_temperature'
+type OpenHours = Hours<
+	| 'wave_height'
+	| 'wave_direction'
+	| `${(typeof GROUPS)[number]}_${'height' | 'period' | 'direction'}`
 >;
+type MarineHours = Hours<'sea_level_height_msl' | 'sea_surface_temperature'>;
 type WindHours = Hours<
 	| 'wind_speed_10m'
 	| 'wind_direction_10m'
@@ -237,9 +280,5 @@ type WindHours = Hours<
 
 interface SaltrSpot {
 	links: { page: string };
-	conditions: {
-		updatedAt: string;
-		scores: { surfing?: { score: number; rating: string } };
-	};
 	forecast: { time: string; tideHeightMetres: number }[];
 }

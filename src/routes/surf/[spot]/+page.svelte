@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import SurfAir from '$lib/components/surf-air.svelte';
@@ -8,6 +9,7 @@
 	import SurfChart from '$lib/components/surf-chart.svelte';
 	import SurfCredit from '$lib/components/surf-credit.svelte';
 	import SurfDays from '$lib/components/surf-days.svelte';
+	import SurfDepths from '$lib/components/surf-depths.svelte';
 	import SurfHead from '$lib/components/surf-head.svelte';
 	import SurfPlace from '$lib/components/surf-place.svelte';
 	import SurfScene from '$lib/components/surf-scene.svelte';
@@ -17,7 +19,7 @@
 	import { advise } from '$lib/surf/answer';
 	import { SPOTS } from '$lib/surf/spots';
 	import { getSurfView, SAST_SECONDS } from '$lib/surf/view.svelte';
-	import { breakerHeight, surfAt, surfLabel, waveWords } from '$lib/surf/waves';
+	import { surfAt, surfLabel, waveWords } from '$lib/surf/waves';
 	import { compass, fmtTime } from '$lib/weather/format';
 	import type { PageProps } from './$types';
 
@@ -27,10 +29,7 @@
 
 	const spot = $derived(data.spot);
 	const hours = $derived(data.beach.hours);
-	const at = (ms: number) => {
-		const surf = surfAt(hours, ms);
-		return { ...surf, heightM: breakerHeight(surf.openM, surf.periodS, surf.fromDeg, spot.facingDeg) };
-	};
+	const at = (ms: number) => surfAt(hours, ms);
 	const heightAt = (ms: number) => at(ms).heightM;
 	const surf = $derived(at(view.ms));
 	const label = $derived(surfLabel(surf.heightM, spot.minLabel));
@@ -198,11 +197,28 @@
 				{spot.advice} <strong>Look at the water before you go in.</strong>
 			</p>
 
-			{#if spot.cameras.length}
+			<SurfDepths {spot} heightM={surf.heightM} {mostM} periodS={surf.periodS} sand={data.beach.sand} />
+
+			{#if spot.cameras.length || spot.surfline}
 				<div class="grid gap-3">
 					{#each spot.cameras as camera (camera.channel)}
 						<SurfCamera {camera} />
 					{/each}
+					{#if spot.surfline}
+						<Button
+							href={spot.surfline}
+							target="_blank"
+							rel="noreferrer"
+							variant="outline"
+							class="h-14 justify-start gap-3 rounded-3xl px-4 text-left text-base"
+						>
+							<ExternalLinkIcon class="size-5" />
+							<span class="grid leading-tight">
+								<span class="font-semibold">Surfline</span>
+								<span class="text-sm font-normal text-muted-foreground">Another forecast for this beach</span>
+							</span>
+						</Button>
+					{/if}
 				</div>
 			{/if}
 
@@ -224,27 +240,27 @@
 					</Accordion.Trigger>
 					<Accordion.Content class="px-4 text-base">
 						<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 tabular-nums [&_dt]:text-muted-foreground">
-							{#if data.beach.saltr}
-								<dt>Saltr score</dt>
-								<dd>
-									<a class="underline underline-offset-2" href={data.beach.saltr.page}>
-										{data.beach.saltr.score}, {data.beach.saltr.rating}
-									</a> at {time(data.beach.saltr.updatedMs)}
-								</dd>
-							{/if}
-							<dt>Waves in open water</dt>
+							<dt>Waves in open sea</dt>
 							<dd>{surf.openM.toFixed(1)} m from {compass(surf.fromDeg)}</dd>
 							<dt>Wind</dt>
 							<dd>From {compass(surf.windDeg)}, gusts of {Math.round(surf.gustKmh)} km/h</dd>
 							<dt>Tide</dt>
-							<dd>{surf.tideM.toFixed(1)} m, by {data.beach.tideSource}</dd>
+							<dd>
+								{surf.tideM.toFixed(1).replace('-0.0', '0.0')} m, by
+								{#if data.beach.saltrPage}
+									<a class="underline underline-offset-2" href={data.beach.saltrPage}>Saltr</a>
+								{:else}
+									Open-Meteo
+								{/if}
+							</dd>
 							<dt>Forecast</dt>
 							<dd>From {time(data.beach.updatedMs)}</dd>
 						</dl>
 						<p class="mt-3 text-sm text-muted-foreground">
-							The wave height is an estimate for the beach, from the forecast for open water. The
-							picture shows a typical wave for this type of beach. No data exists for the sea floor.
-							The mountains are the real ones, from height data.
+							The wave heights are an estimate. The app follows the waves from the open sea to the
+							beach, around the land and over the sea floor. The map of the sea floor has one depth
+							for each 450 m, so the distances are not exact. The pictures show a typical wave for
+							this type of beach. The mountains are the real ones, from height data.
 						</p>
 					</Accordion.Content>
 				</Accordion.Item>

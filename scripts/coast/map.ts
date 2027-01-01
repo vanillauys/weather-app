@@ -2,15 +2,14 @@
 // Draws the pictures of the surf map into static/surf/. It needs `cwebp` (libwebp).
 // The coastline is from OpenStreetMap. The mountains and the sea floor are from Terrain Tiles.
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { PICTURES } from '../../src/lib/surf/coast-map';
+import { coastline } from './coastline';
 import { CACHE, heightsOf, mapX, mapY, type Heights } from './terrain';
 
 type Colour = [number, number, number];
-type Point = { lat: number; lon: number };
 
 const OUT = 'static/surf';
 const hex = (text: string): Colour =>
@@ -55,50 +54,6 @@ const SEA: [number, Colour][] = [
 const FOAM = hex('#d9f0ea');
 
 const coast = await coastline();
-
-/** The coastline as closed shapes: the land, and each island. */
-async function coastline(): Promise<Point[][]> {
-	const path = join(CACHE, 'coastline.json');
-	if (!existsSync(path)) {
-		const query = '[out:json][timeout:90];way["natural"="coastline"](-37.5,14.5,-29.0,27.0);out geom;';
-		const response = await fetch('https://overpass-api.de/api/interpreter', {
-			method: 'POST',
-			headers: { 'user-agent': 'coast-map-script' },
-			body: new URLSearchParams({ data: query })
-		});
-		if (!response.ok) throw new Error(`Overpass answered ${response.status}.`);
-		await mkdir(CACHE, { recursive: true });
-		await writeFile(path, Buffer.from(await response.arrayBuffer()));
-	}
-	const { elements } = JSON.parse(await readFile(path, 'utf8')) as {
-		elements: { nodes: number[]; geometry: Point[] }[];
-	};
-	// Join the ways at their ends. The land is always on the left side of a way.
-	const starts = new Map(elements.map((way) => [way.nodes[0], way]));
-	const ends = new Set(elements.map((way) => way.nodes.at(-1)!));
-	const used = new Set<object>();
-	const chains: { points: Point[]; closed: boolean }[] = [];
-	for (const first of [...elements.filter((way) => !ends.has(way.nodes[0])), ...elements]) {
-		if (used.has(first)) continue;
-		const points: Point[] = [];
-		let way: typeof first | undefined = first;
-		let last = first.nodes[0];
-		while (way && !used.has(way)) {
-			used.add(way);
-			points.push(...way.geometry);
-			last = way.nodes.at(-1)!;
-			way = starts.get(last);
-		}
-		chains.push({ points, closed: last === first.nodes[0] });
-	}
-	const open = chains.filter((chain) => !chain.closed && chain.points.length > 500);
-	for (const { points } of open) {
-		// The main land goes on to the north-east, outside of the pictures.
-		points.push({ lat: points.at(-1)!.lat, lon: 40 }, { lat: -20, lon: 40 }, { lat: -20, lon: points[0].lon });
-	}
-	console.log(chains.length, 'shapes,', open.length, 'main land');
-	return [...open, ...chains.filter((chain) => chain.closed)].map((chain) => chain.points);
-}
 
 /** The part of each pixel that is land, 0 to 1. */
 function landOf({ left, top, width, height, zoom }: Heights): Float32Array {

@@ -25,6 +25,8 @@ export interface SurfSpot {
 	look: -1 | 1;
 	advice: string;
 	cameras: SurfCamera[];
+	/** The page of this beach on Surfline. */
+	surfline?: string;
 }
 
 type Row = [
@@ -79,6 +81,17 @@ const CAMERAS: Record<string, SurfCamera[]> = {
 	]
 };
 
+const SURFLINE: Record<string, string> = {
+	'elands-bay': 'elands-bay/5842041f4e65fad6a7708d10',
+	yzerfontein: 'yzerfontein/584204204e65fad6a77094b4',
+	melkbosstrand: 'melkbosstrand/584204204e65fad6a77094ba',
+	'big-bay': 'big-bay/640a1bdd4eb37561948b7f01',
+	'llandudno-beach': 'llandudno/604f9d394046841199fe5d9b',
+	'kommetjie-long-beach': 'long-beach/640a1bec606c4511d8a7c7c2',
+	scarborough: 'scarborough/640a1bf699dd44605dfa57a7',
+	'muizenberg-beach': 'muizenberg/584204204e65fad6a77094b7'
+};
+
 /** All the spots, in the order of the coast. */
 export const SPOTS: SurfSpot[] = ROWS.map(
 	([id, name, area, lat, lon, facingDeg, hollow, kind, minLabel, look, advice]) => ({
@@ -93,7 +106,8 @@ export const SPOTS: SurfSpot[] = ROWS.map(
 		minLabel,
 		look,
 		advice,
-		cameras: CAMERAS[id] ?? []
+		cameras: CAMERAS[id] ?? [],
+		surfline: SURFLINE[id] && `https://www.surfline.com/surf-report/${SURFLINE[id]}`
 	})
 );
 
